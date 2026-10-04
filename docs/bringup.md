@@ -1,0 +1,53 @@
+# PCB acceptance checklist
+
+Software build and simulated tests do not validate the PCB. Record board serial,
+firmware hash, instruments, actual results and date for each step below.
+
+1. With outputs unloaded, verify 3.3 V, grounding, battery polarity, USB wiring,
+   I2C pull-ups, crystal loading, SWD access and BOOT configuration against the
+   schematic. Confirm motor driver opposite inputs are held at their intended
+   inactive levels and the bridge has suitable analog conditioning.
+2. Flash through ST-LINK/SWD. Confirm reset reaches the main loop with CPU2
+   unprogrammed. Check HSE/LSE readiness in debugger and 64 MHz clock variables.
+   Scope timer outputs for independent clock evidence; do not probe tiny crystal
+   nodes with a high-capacitance probe. Check cold starts as well as resets.
+3. Enumerate on Windows, open CDC with DTR and send INFO/PING. Receive complete
+   JSON at 20 Hz for ten minutes. Repeat unplug/replug, close/reopen, suspend,
+   resume and a host that stops reading. Check UI reconnect behavior and errors.
+4. Press all sixteen matrix positions, log bit masks and correct any assumed
+   labels. Check press/release bounce and multi-key ghost rectangles. Confirm
+   inactive rows are released, not driven high against an active low row.
+5. Check nCE starts high, EN1/EN2 low, and configured USB enables charging.
+   Compare CHG/PGOOD with pin measurements. Compare reported battery and VDDA
+   against a meter at several voltages; do not interpret CHG high as full alone.
+6. Check IMU discovery at 0x68/0x69 with ID 0x67, ~1 g on a stationary axis,
+   sensible rotation, temperature and both interrupt wires. Disconnect or fault
+   the I2C bus and confirm invalid flags/recovery while USB remains responsive.
+7. Check all eight LEDs in specified order. Scope 1.25 us bits, high times,
+   reset low interval, signal levels and brightness. If 3.3 V data into a higher
+   LED supply is marginal, correct the hardware level interface.
+8. Check PB15 high, then sweep all four analog controls. Confirm near-rail raw
+   ranges, direction, center and no contamination from LED/motor switching.
+9. With motors disconnected, scope PB14 left and PB13 right: low at rest,
+   20 kHz, 10% high duty on commands, automatic stop after the requested time.
+   Check STOP, nFAULT low, COM close, USB removal and suspend. Then attach one
+   motor at a time and repeat short pulses while watching supply/current.
+10. Rotate MT6701 through one revolution. Check 0..16383 wrap and debounced
+    PC13 push. Verify invalid/stale display and retry after sensor loss.
+11. With no strain load, wait for strain_ready and tare. Apply a measured force,
+    wait >320 ms, calibrate in mN and check several loads and both directions.
+    Check saturation and noise; reset must clear calibration. Record any need
+    for more analog gain or filtering rather than masking it with software.
+12. Confirm PAW IDs [0x30,0xDx], scope PE4/PB1 turnaround and 4 us address hold.
+    Move the ball in both axes; verify signed deltas, cumulative motion,
+    MOTION polarity, quality and overflow behavior. Check long idle/sleep and
+    power-cycle recovery. Confirm the family-derived status/timing assumptions
+    against the complete PAW3205 datasheet or measurements.
+13. Run all controls together for an extended soak. Log ADC/I2C errors, USB drops,
+    PAW overflows, reboot detection and haptic shutdown latency. Verify the
+    battery/USB supply budget under simultaneous loads.
+
+Known scope exclusions: BLE/HID, OLED, IR commands, persistent calibration,
+CDC firmware upload, battery percentage estimation and full USB low-power
+certification. The diagnostic loop stays awake during suspend; it stops motors
+and charging but is not a production USB suspend-current implementation.

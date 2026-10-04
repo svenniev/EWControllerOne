@@ -22,6 +22,7 @@
 #include "stm32wbxx_it.h"
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include "tusb.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -250,6 +251,8 @@ void DMA1_Channel5_IRQHandler(void)
 void USB_HP_IRQHandler(void)
 {
   /* USER CODE BEGIN USB_HP_IRQn 0 */
+  tud_int_handler(0);
+  return;
 
   /* USER CODE END USB_HP_IRQn 0 */
   HAL_PCD_IRQHandler(&hpcd_USB_FS);
@@ -301,5 +304,6 @@ void HSEM_IRQHandler(void)
 }
 
 /* USER CODE BEGIN 1 */
+void USB_LP_IRQHandler(void) { tud_int_handler(0); }
 
 /* USER CODE END 1 */

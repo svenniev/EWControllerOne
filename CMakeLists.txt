@@ -66,3 +66,14 @@ target_link_libraries(${CMAKE_PROJECT_NAME}
 
     # Add user defined libraries
 )
+
+include(cmake/tinyusb.cmake)
+set(EW_APP_SOURCES
+    App/Src/ew_paw.c App/Src/ew_sensors.c App/Src/ew_app.c
+    App/Src/ew_core.c App/Src/ew_hw.c App/Src/ew_usb.c)
+target_sources(${CMAKE_PROJECT_NAME} PRIVATE ${EW_APP_SOURCES})
+set_source_files_properties(${EW_APP_SOURCES} PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra;-Werror")
+target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE App/Inc)
+add_custom_command(TARGET ${CMAKE_PROJECT_NAME} POST_BUILD
+    COMMAND ${CMAKE_OBJCOPY} -O ihex $<TARGET_FILE:${CMAKE_PROJECT_NAME}> ${CMAKE_PROJECT_NAME}.hex
+    COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE:${CMAKE_PROJECT_NAME}> ${CMAKE_PROJECT_NAME}.bin)

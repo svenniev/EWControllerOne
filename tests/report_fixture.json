@@ -1,0 +1,81 @@
+{
+  "type": "report",
+  "v": 1,
+  "seq": 0,
+  "ms": 0,
+  "dropped": 0,
+  "buttons": 65535,
+  "matrix_ghost": 0,
+  "adc_valid": 0,
+  "battery_raw": 0,
+  "battery_mv": 0,
+  "vdda_mv": 0,
+  "bq": [
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "imu_valid": 0,
+  "imu_id": 0,
+  "imu_address": 0,
+  "imu_errors": 0,
+  "imu_int": [
+    0,
+    0
+  ],
+  "accel": [
+    -32768,
+    0,
+    0
+  ],
+  "gyro": [
+    0,
+    0,
+    32767
+  ],
+  "temp_raw": 0,
+  "led_ok": 0,
+  "analog": [
+    0,
+    0,
+    0,
+    0
+  ],
+  "haptic": [
+    0,
+    0
+  ],
+  "fault_n": 0,
+  "scroll_valid": 0,
+  "scroll_angle": 0,
+  "scroll_push_n": 0,
+  "scroll_pressed": 0,
+  "scroll_errors": 0,
+  "strain_raw": 0,
+  "strain_ready": 0,
+  "strain_tared": 0,
+  "strain_calibrated": 0,
+  "strain_zero": 0,
+  "strain_scale_un": -2147483648,
+  "strain_mn": 2147483647,
+  "paw_valid": 0,
+  "paw_id": [
+    0,
+    0
+  ],
+  "paw_motion_n": 0,
+  "paw_status": 0,
+  "paw_quality": 0,
+  "paw_delta": [
+    0,
+    0
+  ],
+  "paw_total": [
+    4294967295,
+    0
+  ],
+  "paw_errors": 4294967295,
+  "paw_overflows": 4294967295
+}

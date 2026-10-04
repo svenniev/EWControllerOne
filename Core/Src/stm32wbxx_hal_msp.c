@@ -476,7 +476,7 @@ void HAL_TIM_MspPostInit(TIM_HandleTypeDef* htim)
     PB13     ------> TIM1_CH1N
     PB14     ------> TIM1_CH2N
     */
-    GPIO_InitStruct.Pin = TIM1_1N___HAPTIC_PWM_L_Pin|TIM1_2N___HAPTIC_PWM_R_Pin;
+    GPIO_InitStruct.Pin = TIM1_1N___HAPTIC_PWM_R_Pin|TIM1_2N___HAPTIC_PWM_L_Pin;
     GPIO_InitStruct.Mode = GPIO_MODE_AF_PP;
     GPIO_InitStruct.Pull = GPIO_NOPULL;
     GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;

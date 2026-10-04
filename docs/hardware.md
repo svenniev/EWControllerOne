@@ -1,0 +1,153 @@
+# Hardware contract and bring-up decisions
+
+The source hardware notes are local `docs/specs/AGENTS.md`. This document keeps
+the operational mapping under version control. Firmware version: 1.0.0, protocol 1.
+
+## MCU and clocks
+
+STM32WB55RGV6, NX2016SA-32MHZ-EXS00A-CS06654 HSE crystal (32 MHz),
+3K32.768XQ LSE crystal (32.768 kHz). Both oscillators are enabled. HSE /8 feeds
+the PLL: N=32, R=2 gives 64 MHz CPU1/AHB/APB/timer clocks; CPU2 HCLK remains
+32 MHz. PLLSAI1 N=24, Q=2 and R=2 provide 48 MHz USB and ADC clocks.
+Voltage scale 1, flash latency 3. CubeMX's medium-high LSE drive and optional
+OTP HSE tuning are retained; neither establishes correct PCB crystal loading.
+
+BLE startup/processing and its IPCC/RTC initialization are bypassed in USER CODE
+hooks. No low-power STOP loop is entered. HSE pre-configuration still reads the
+factory OTP when present. BLE gamepad/mouse and USB HID are later product work.
+
+## Pin map
+
+| Function | Pins / configuration |
+| --- | --- |
+| USB CDC | PA11 DM, PA12 DP, TinyUSB STM32 FSDEV, USB_HP + USB_LP interrupts |
+| Shared I2C1 | PB8 SCL, PB9 SDA, CubeMX 400 kHz timing `0x00C12166`; external pull-ups required |
+| Matrix rows | PA6, PA7, PA8, PA9; active low open drain; other rows released |
+| Matrix columns | PC4, PC5, PB2, PB10; internal pull-ups |
+| BQ24075 | EN1 PB4, EN2 PD1, nCE PB5, CHG PB6, PGOOD PB7 |
+| Battery ADC | PA4 / ADC1 channel 9; BAT--47k--ADC--100k--GND |
+| Analog controls | PA0/CH5 X, PA1/CH6 Y, PA2/CH7 left analog, PA3/CH8 right analog |
+| Analog enable | PB15 high switches potentiometer ground on; 10 ms settling |
+| Strain gauge | PC3 / ADC1 channel 4, single-ended board-conditioned bridge signal |
+| ICM-42670-P | I2C 0x68 or 0x69, PC1 INT1, PC2 INT2; FSYNC grounded |
+| WS2812B-2020-V6 | PA5 TIM2_CH1 + DMA1 channel 1, eight LEDs |
+| DRV8833 left | PB14 TIM1_CH2N, 20 kHz |
+| DRV8833 right | PB13 TIM1_CH1N, 20 kHz |
+| DRV8833 fault | PC12 active low, pull-up; enable not connected |
+| MT6701QT-STD | I2C 0x06, angle registers 0x03/0x04, PC13 active-low push with pull-up |
+| PAW3205 | PE4 SCLK, PB1 bidirectional SDIO, PB0 active-low MOTION |
+| IR transmitter | PD0, left low in this bring-up image |
+
+The TPS63000 is fixed to 3.3 V with PS/SYNC grounded; no firmware interface.
+The 128x32 I2C OLED described as having an "SD11" driver has no enable pin.
+OLED and IR operation are not among the onboarding tasks and are not driven.
+Confirm the actual display controller before adding its I2C commands.
+
+## Matrix mapping
+
+Bit number is `row*4+column`, pressed=1. A complete scan takes at least 4 ms;
+each input must remain stable for at least 20 ms. The raw rectangular-ambiguity
+flag is diagnostic; the mask is not suppressed. Without matrix diodes, some
+multiple-button combinations can ghost and cannot be resolved in software.
+
+| Row | Col 0 | Col 1 | Col 2 | Col 3 |
+| --- | --- | --- | --- | --- |
+| 0 | D-pad up | A | Select/Back | Left trigger button |
+| 1 | D-pad right | B | Start | Right trigger button |
+| 2 | D-pad down | X | Function | Right side |
+| 3 | D-pad left | Y | Left side | Left joystick press |
+
+Assumptions: repeated row-2/column-0 entries in the notes mean columns 0..3 in
+listed order; row-3/column-4 means column 3. Report physical bit indices so that
+wrong label assumptions never conceal the actual wiring.
+
+## Battery, ADC and calibration
+
+The 2800 mAh single 18650 uses a BQ24075. Firmware boots with charging disabled
+(nCE=1). EN1=0/EN2=0 selects the 100 mA input limit. Charging is enabled only
+while USB is configured and not suspended; CHG and PGOOD are read with pull-ups
+and reported as raw active-low levels. Firmware cannot infer battery capacity,
+charge current, health or percent from these signals. CHG high alone does not
+prove a full battery. ISET/ILIM hardware still sets relevant charge limits.
+
+The ADC is calibrated, samples each of seven channels at 640.5 cycles, and
+refreshes at approximately 100 Hz. VREFINT factory calibration estimates VDDA.
+Battery millivolts = round(raw * VDDA_mV * 147 / (4095 * 100)); reject invalid
+VREFINT/VDDA outside 1800..3600 mV. ADC timeout clears the group validity flag.
+
+Strain raw is a rolling mean of 32 successful samples (~320 ms). Tare requires
+a full window and a mean within 5..4090. Calibration takes known force 1..100000
+mN and requires at least 8 counts from the tare. Signed micro-newtons/count
+supports either bridge polarity. Tare clears the old scale; ADC failures clear
+the sample window but retain calibration coefficients. Coefficients are RAM
+only. The direct MCU ADC cannot replace a differential bridge amplifier; verify
+the board's gain, bias, noise and usable span when the PCB arrives.
+
+## IMU and scrollwheel
+
+The hardware note's `0b11011000` (0xD8) is inconsistent with ICM-42670-P.
+The driver probes only its legal 7-bit addresses 0x68/0x69 and requires WHO_AM_I
+0x67 before writing. It resets, configures 100 Hz low-noise accel/gyro at +/-2 g
+and +/-250 degrees/second, routes latched active-high data-ready to both pins,
+and waits 50 ms before sampling. Register byte order is big-endian. Readings are
+raw signed 16-bit values; g = raw/16384, degrees/s = raw/131.072, degrees C =
+25 + raw/128. Interrupt values are sampled before clearing data-ready status.
+A failed transaction or no data for >100 ms invalidates the IMU and schedules
+reinitialization after 1 s. NACKs never deliberately halt the diagnostic loop.
+
+MT6701 is read as a two-byte burst, `(high<<6)|(low>>2)`, range 0..16383.
+The push switch is debounced for 20 ms. Read failures invalidate angle and retry
+after 1 s. I2C alone does not provide the SSI magnetic field status bits.
+
+## LEDs and haptics
+
+LED chain order: D-pad, Back, Start, Function, Y, X, B, A. GRB, MSB first,
+800 kbit/s, TIM2 period 79 at 64 MHz. Zero/one high times are 20/40 ticks
+(312.5/625 ns). A leading low slot and 256 trailing low slots provide >300 us
+latch time. DMA runs every 50 ms; each color is divided by 20 (maximum 12/255).
+The DMA completion callback stops the output after the low tail. `led_ok` means
+the last DMA start succeeded; it is not optical confirmation of the LEDs.
+
+The notes' explicit pin assignment takes precedence over the reversed original
+CubeMX labels: left=PB14 and right=PB13. These are complementary CHxN outputs,
+so `OCNPolarity=LOW` with PWM1 makes CCR=0 electrically low. Period 3199 gives
+20 kHz; 10% uses CCR=320. A shared conversion clamps all duty to 60% maximum.
+Commands run 1..2000 ms at 10%; fault, DTR loss, suspend or USB unmount stops
+both. Main-loop timing is approximate and includes bus execution time.
+Use a scope to prove the complementary polarity and motor-side direction inputs
+before connecting motors. Their supply is 3.3 V, not direct battery.
+
+## PAW3205 protocol and known evidence gap
+
+The supplied PAW3205DB-TJ3T PDF is an eight-page excerpt. Page 4 establishes
+ID1=0x30, ID2 high nibble=0xD, status=0x02, X=0x03, Y=0x04, quality=0x07,
+and signed 8-bit deltas. It does **not** contain the serial timing section.
+
+The user-linked reference repository includes a full PixArt PAW3204 datasheet.
+Its sections 6.1-6.3 show idle-high SCLK, MSB first, address bit7=0 for reads,
+data changed after falling edges and sampled at rising edges, SDIO released
+before the ninth clock, and at least 3 us address hold. This implementation
+uses 2 us low/high phases, holds the last address for 4 us, and samples just
+before raising SCLK (the final rising edge releases the sensor output).
+Each transaction briefly masks interrupts to bound the timing. Resynchronization
+pulses SCLK low for 2 us and waits 500 ms without blocking the main loop,
+covering the reference's longest sleep watchdog interval with margin.
+
+No reserved or undocumented PAW3205 registers are written; factory defaults
+are retained. Read ID1/ID2 before each status-X-Y-quality sequence, every 5 ms.
+Product mismatch invalidates readings and triggers delayed resynchronization.
+Status bit7=motion and bits4/3=Y/X overflow follow the family reference and
+remain assumptions to verify on PAW3205. Totals use modulo-2^32 accumulation;
+they preserve motion between USB reports. Quality and overflow must be tested
+with the actual optics, trackball surface and mechanical alignment.
+
+## Sources
+
+- Local supplied `../Datasheets/PAW3205/PAW3205DB-TJ3T.PDF`, page 4.
+- [User-linked optical mouse reference](https://github.com/boda-akos/Arduino-optical-mouse),
+  inspected revision `5717a0bae7f240a84f78f92d67aafef3f8c12b3b`, including PAW3204.PDF.
+- [TDK ICM-42670-P datasheet](https://product.tdk.com.cn/system/files/dam/doc/product/sensor/mortion-inertial/imu/data_sheet/ds-000451-icm-42670-p.pdf),
+  serial addressing and register descriptions.
+- [TI BQ24075 datasheet](https://www.ti.com/lit/ds/symlink/bq24075.pdf), input limit and status pins.
+- [MagnTek MT6701 datasheet](https://www.magntek.com.cn/upload/pdf/202407/MT6701_Rev.1.8.pdf), I2C angle read.
+- [TinyUSB STM32WB support](https://github.com/hathach/tinyusb/tree/0.18.0/hw/bsp/stm32wb).

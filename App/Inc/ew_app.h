@@ -1,0 +1,27 @@
+#pragma once
+#include "ew_core.h"
+typedef struct {
+    uint16_t buttons, adc[4], battery_raw, battery_mv, vdda_mv, strain_raw;
+    bool scroll_pressed, led_ok, matrix_ghost, adc_valid, imu_valid, scroll_valid, paw_valid;
+    uint8_t en1, en2, nce, pgood_n, chg_n, int1, int2, fault_n, scroll_push_n;
+    int16_t accel[3], gyro[3], temperature;
+    uint16_t scroll_angle;
+    uint8_t imu_address, imu_id, paw_id1, paw_id2, paw_status, paw_quality, paw_motion_n;
+    int8_t dx, dy;
+    uint32_t paw_overflows, x_total, y_total, imu_errors, scroll_errors, paw_errors;
+    int32_t strain_zero, strain_mn;
+    int32_t strain_scale;
+    bool strain_calibrated, strain_ready, strain_tared;
+    uint8_t motor_left, motor_right;
+} ew_state_t;
+extern ew_state_t ew_state;
+void ew_app_init(void);
+void ew_app_task(void);
+void ew_usb_init(void);
+void ew_hw_init(void);
+void ew_hw_task(uint32_t now);
+
+bool ew_haptic_run(unsigned side, uint32_t duration);
+void ew_haptic_stop(void);
+
+bool ew_strain_command(bool tare, uint32_t known_mn);

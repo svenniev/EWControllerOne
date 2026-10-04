@@ -21,6 +21,10 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include "ew_app.h"
+/* Diagnostic boot must not depend on CPU2 firmware or enter BLE STOP mode. */
+#define MX_APPE_Init() ((void)0)
+#define MX_APPE_Process() ((void)0)
 
 /* USER CODE END Includes */
 
@@ -130,6 +134,7 @@ int main(void)
   MX_TIM16_Init();
   MX_RF_Init();
   /* USER CODE BEGIN 2 */
+  ew_app_init();
 
   /* USER CODE END 2 */
 
@@ -144,6 +149,7 @@ int main(void)
     MX_APPE_Process();
 
     /* USER CODE BEGIN 3 */
+    ew_app_task();
   }
   /* USER CODE END 3 */
 }
@@ -181,8 +187,8 @@ void SystemClock_Config(void)
   RCC_OscInitStruct.MSIClockRange = RCC_MSIRANGE_6;
   RCC_OscInitStruct.LSIState = RCC_LSI_ON;
   RCC_OscInitStruct.PLL.PLLState = RCC_PLL_ON;
-  RCC_OscInitStruct.PLL.PLLSource = RCC_PLLSOURCE_MSI;
-  RCC_OscInitStruct.PLL.PLLM = RCC_PLLM_DIV1;
+  RCC_OscInitStruct.PLL.PLLSource = RCC_PLLSOURCE_HSE;
+  RCC_OscInitStruct.PLL.PLLM = RCC_PLLM_DIV8;
   RCC_OscInitStruct.PLL.PLLN = 32;
   RCC_OscInitStruct.PLL.PLLP = RCC_PLLP_DIV2;
   RCC_OscInitStruct.PLL.PLLR = RCC_PLLR_DIV2;
@@ -397,6 +403,8 @@ static void MX_IPCC_Init(void)
 {
 
   /* USER CODE BEGIN IPCC_Init 0 */
+  /* CPU2 is not booted in the diagnostic image. */
+  return;
 
   /* USER CODE END IPCC_Init 0 */
 
@@ -444,6 +452,8 @@ static void MX_RTC_Init(void)
 {
 
   /* USER CODE BEGIN RTC_Init 0 */
+  /* No BLE timer server in the diagnostic image. LSE remains enabled for crystal testing. */
+  return;
 
   /* USER CODE END RTC_Init 0 */
 
@@ -500,7 +510,7 @@ static void MX_TIM1_Init(void)
   htim1.Instance = TIM1;
   htim1.Init.Prescaler = 0;
   htim1.Init.CounterMode = TIM_COUNTERMODE_UP;
-  htim1.Init.Period = 65535;
+  htim1.Init.Period = 3199;
   htim1.Init.ClockDivision = TIM_CLOCKDIVISION_DIV1;
   htim1.Init.RepetitionCounter = 0;
   htim1.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_DISABLE;
@@ -518,7 +528,7 @@ static void MX_TIM1_Init(void)
   sConfigOC.OCMode = TIM_OCMODE_PWM1;
   sConfigOC.Pulse = 0;
   sConfigOC.OCPolarity = TIM_OCPOLARITY_HIGH;
-  sConfigOC.OCNPolarity = TIM_OCNPOLARITY_HIGH;
+  sConfigOC.OCNPolarity = TIM_OCNPOLARITY_LOW;
   sConfigOC.OCFastMode = TIM_OCFAST_DISABLE;
   sConfigOC.OCIdleState = TIM_OCIDLESTATE_RESET;
   sConfigOC.OCNIdleState = TIM_OCNIDLESTATE_RESET;
@@ -674,6 +684,8 @@ static void MX_USB_PCD_Init(void)
 {
 
   /* USER CODE BEGIN USB_Init 0 */
+  /* TinyUSB owns the peripheral, PMA and interrupts. */
+  return;
 
   /* USER CODE END USB_Init 0 */
 
@@ -742,7 +754,8 @@ static void MX_GPIO_Init(void)
   HAL_GPIO_WritePin(GPIOA, BTN_ROW0_Pin|BTN_ROW1_Pin|BTN_ROW2_Pin|BTN_ROW3_Pin, GPIO_PIN_RESET);
 
   /*Configure GPIO pin Output Level */
-  HAL_GPIO_WritePin(GPIOB, PAW_SDIO_Pin|ANALOG_EN_Pin|BQ24075_EN1_Pin|BQ24075_nCE_Pin, GPIO_PIN_RESET);
+  HAL_GPIO_WritePin(GPIOB, PAW_SDIO_Pin|ANALOG_EN_Pin|BQ24075_EN1_Pin, GPIO_PIN_RESET);
+  HAL_GPIO_WritePin(GPIOB, BQ24075_nCE_Pin, GPIO_PIN_SET);
 
   /*Configure GPIO pin Output Level */
   HAL_GPIO_WritePin(PAW_SCLK_GPIO_Port, PAW_SCLK_Pin, GPIO_PIN_RESET);

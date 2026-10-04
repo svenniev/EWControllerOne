@@ -1,0 +1,206 @@
+#include "ew_app.h"
+#include "main.h"
+#include "tusb.h"
+#include "ew_sensors.h"
+#include "ew_paw.h"
+static ew_paw_t paw;
+extern I2C_HandleTypeDef hi2c1;
+static ew_imu_t imu;
+static uint32_t scroll_at;
+static ew_buttons_t scroll_button;
+extern ADC_HandleTypeDef hadc1;
+extern TIM_HandleTypeDef htim2;
+extern TIM_HandleTypeDef htim1;
+static void gpio_config(GPIO_TypeDef *port, uint16_t pins, uint32_t mode, uint32_t pull) {
+    GPIO_InitTypeDef g = {0}; g.Pin = pins; g.Mode = mode; g.Pull = pull;
+    g.Speed = GPIO_SPEED_FREQ_HIGH; HAL_GPIO_Init(port, &g);
+}
+static const uint16_t rows[] = {GPIO_PIN_6, GPIO_PIN_7, GPIO_PIN_8, GPIO_PIN_9};
+static ew_buttons_t buttons;
+static uint8_t row;
+static uint16_t matrix_raw;
+static uint32_t scan_at;
+static void matrix_task(uint32_t now) {
+    if (!ew_due(now, scan_at)) return;
+    scan_at = now + 1;
+    unsigned cols = (!HAL_GPIO_ReadPin(GPIOC, GPIO_PIN_4)) |
+                    (!HAL_GPIO_ReadPin(GPIOC, GPIO_PIN_5) << 1) |
+                    (!HAL_GPIO_ReadPin(GPIOB, GPIO_PIN_2) << 2) |
+                    (!HAL_GPIO_ReadPin(GPIOB, GPIO_PIN_10) << 3);
+    matrix_raw = (uint16_t)((matrix_raw & ~(15u << (4*row))) | (cols << (4*row)));
+    HAL_GPIO_WritePin(GPIOA, rows[row], GPIO_PIN_SET);
+    if (++row == 4) {
+        row = 0;
+        ew_state.matrix_ghost = ew_matrix_ghost(matrix_raw);
+        ew_state.buttons = ew_buttons_update(&buttons, matrix_raw, now);
+    }
+    HAL_GPIO_WritePin(GPIOA, rows[row], GPIO_PIN_RESET);
+}
+static uint32_t adc_at;
+static bool adc_ready;
+static ew_strain_t strain;
+static bool adc_read(uint32_t channel, uint16_t *out) {
+    ADC_ChannelConfTypeDef c = {0};
+    c.Channel = channel; c.Rank = ADC_REGULAR_RANK_1;
+    c.SamplingTime = ADC_SAMPLETIME_640CYCLES_5;
+    c.SingleDiff = ADC_SINGLE_ENDED; c.OffsetNumber = ADC_OFFSET_NONE;
+    if (HAL_ADC_ConfigChannel(&hadc1, &c) != HAL_OK || HAL_ADC_Start(&hadc1) != HAL_OK) return false;
+    bool ok = HAL_ADC_PollForConversion(&hadc1, 2) == HAL_OK;
+    if (ok) *out = (uint16_t)HAL_ADC_GetValue(&hadc1);
+    HAL_ADC_Stop(&hadc1); return ok;
+}
+static void battery_task(uint32_t now) {
+    /* Conservative 100 mA input limit. Charging disabled during USB suspend. */
+    bool charge = tud_mounted() && !tud_suspended();
+    HAL_GPIO_WritePin(GPIOB, GPIO_PIN_5, charge ? GPIO_PIN_RESET : GPIO_PIN_SET);
+    ew_state.en1 = HAL_GPIO_ReadPin(GPIOB, GPIO_PIN_4);
+    ew_state.en2 = HAL_GPIO_ReadPin(GPIOD, GPIO_PIN_1);
+    ew_state.nce = HAL_GPIO_ReadPin(GPIOB, GPIO_PIN_5);
+    ew_state.pgood_n = HAL_GPIO_ReadPin(GPIOB, GPIO_PIN_7);
+    ew_state.chg_n = HAL_GPIO_ReadPin(GPIOB, GPIO_PIN_6);
+    if (!ew_due(now, adc_at)) return;
+    adc_at = now + 10;
+    uint16_t ref, bat;
+    ew_state.adc_valid = false;
+    if (!adc_ready || !adc_read(ADC_CHANNEL_VREFINT, &ref) || !ref || !adc_read(ADC_CHANNEL_9, &bat)) goto adc_failed;
+    uint32_t vdda = __HAL_ADC_CALC_VREFANALOG_VOLTAGE(ref, ADC_RESOLUTION_12B);
+    if (vdda < 1800 || vdda > 3600) goto adc_failed;
+    ew_state.vdda_mv = (uint16_t)vdda;
+    ew_state.battery_raw = bat;
+    ew_state.battery_mv = ew_battery_mv(bat, (uint16_t)vdda);
+    const uint32_t channels[] = {ADC_CHANNEL_5, ADC_CHANNEL_6, ADC_CHANNEL_7, ADC_CHANNEL_8};
+    uint16_t analog[4];
+    for (unsigned i=0; i<4; ++i) if (!adc_read(channels[i], &analog[i])) goto adc_failed;
+    for (unsigned i=0; i<4; ++i) ew_state.adc[i] = analog[i];
+    uint16_t raw;
+    if (!adc_read(ADC_CHANNEL_4, &raw)) goto adc_failed;
+    ew_strain_push(&strain, raw);
+    ew_state.strain_raw = ew_strain_mean(&strain);
+    ew_state.strain_ready = strain.count == 32;
+    ew_state.strain_mn = ew_strain_force(&strain);
+    ew_state.adc_valid = true;
+    return;
+adc_failed:
+    strain.count = strain.index = 0; strain.sum = 0;
+    ew_state.strain_ready = false;
+}
+static bool bus_read(uint8_t address, uint8_t reg, uint8_t *data, uint16_t size) {
+    return HAL_I2C_Mem_Read(&hi2c1, (uint16_t)(address << 1), reg, I2C_MEMADD_SIZE_8BIT, data, size, 3) == HAL_OK;
+}
+static bool bus_write(uint8_t address, uint8_t reg, uint8_t data) {
+    return HAL_I2C_Mem_Write(&hi2c1, (uint16_t)(address << 1), reg, I2C_MEMADD_SIZE_8BIT, &data, 1, 3) == HAL_OK;
+}
+static uint32_t led_words[EW_LED_WORDS], led_at, led_started;
+static volatile bool led_busy;
+static uint8_t led_phase;
+void HAL_TIM_PWM_PulseFinishedCallback(TIM_HandleTypeDef *timer) {
+    if (timer->Instance == TIM2) {
+        HAL_TIM_PWM_Stop_DMA(timer, TIM_CHANNEL_1);
+        __HAL_TIM_SET_COMPARE(timer, TIM_CHANNEL_1, 0);
+        led_busy = false;
+    }
+}
+static void led_task(uint32_t now) {
+    if (led_busy && (uint32_t)(now-led_started) > 5) {
+        HAL_TIM_PWM_Stop_DMA(&htim2, TIM_CHANNEL_1);
+        __HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_1, 0);
+        led_busy = false; ew_state.led_ok = false;
+    }
+    if (led_busy || !ew_due(now, led_at)) return;
+    led_at = now+50;
+    ew_rainbow(led_phase++, led_words);
+    __HAL_TIM_SET_COUNTER(&htim2, 0);
+    __HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_1, 0);
+    led_started = now; led_busy = true;
+    ew_state.led_ok = HAL_TIM_PWM_Start_DMA(&htim2, TIM_CHANNEL_1, led_words, EW_LED_WORDS) == HAL_OK;
+    if (!ew_state.led_ok) led_busy = false;
+}
+static ew_motors_t motors;
+static bool motor_ready;
+static void haptic_apply(void) {
+    __HAL_TIM_SET_COMPARE(&htim1, TIM_CHANNEL_2, ew_motor_ccr(motors.duty[0])); /* PB14 left */
+    __HAL_TIM_SET_COMPARE(&htim1, TIM_CHANNEL_1, ew_motor_ccr(motors.duty[1])); /* PB13 right */
+    ew_state.motor_left = motors.duty[0]; ew_state.motor_right = motors.duty[1];
+}
+bool ew_haptic_run(unsigned side, uint32_t duration) {
+    bool ok = motor_ready && ew_motor_run(&motors, side, duration, HAL_GetTick(),
+        tud_cdc_connected() && !tud_suspended(), !HAL_GPIO_ReadPin(GPIOC, GPIO_PIN_12));
+    haptic_apply(); return ok;
+}
+void ew_haptic_stop(void) { motors.duty[0] = motors.duty[1] = 0; haptic_apply(); }
+static void haptic_task(uint32_t now) {
+    ew_state.fault_n = HAL_GPIO_ReadPin(GPIOC, GPIO_PIN_12);
+    ew_motor_tick(&motors, now, tud_cdc_connected() && !tud_suspended(), !ew_state.fault_n);
+    haptic_apply();
+}
+bool ew_strain_command(bool tare, uint32_t known_mn) {
+    if (!ew_state.adc_valid) return false;
+    bool ok = tare ? ew_strain_tare(&strain) : ew_strain_calibrate(&strain, known_mn);
+    ew_state.strain_zero = strain.zero; ew_state.strain_scale = strain.scale;
+    ew_state.strain_calibrated = strain.calibrated; ew_state.strain_tared = strain.tared;
+    ew_state.strain_mn = ew_strain_force(&strain);
+    return ok;
+}
+static void delay_us(uint32_t us) {
+    uint32_t start = DWT->CYCCNT, cycles = us*(SystemCoreClock/1000000);
+    while ((uint32_t)(DWT->CYCCNT-start) < cycles) { __NOP(); }
+}
+static void paw_clock(bool high) { HAL_GPIO_WritePin(GPIOE, GPIO_PIN_4, high ? GPIO_PIN_SET : GPIO_PIN_RESET); }
+static void paw_output(bool enable) {
+    gpio_config(GPIOB, GPIO_PIN_1, enable ? GPIO_MODE_OUTPUT_PP : GPIO_MODE_INPUT, GPIO_PULLUP);
+}
+static void paw_data(bool high) { HAL_GPIO_WritePin(GPIOB, GPIO_PIN_1, high ? GPIO_PIN_SET : GPIO_PIN_RESET); }
+static bool paw_sample(void) { return HAL_GPIO_ReadPin(GPIOB, GPIO_PIN_1) == GPIO_PIN_SET; }
+static uint8_t paw_read(uint8_t reg) {
+    const ew_paw_bus_t bus = {paw_clock, paw_output, paw_data, paw_sample, delay_us};
+    uint32_t mask = __get_PRIMASK(); __disable_irq();
+    uint8_t value = ew_paw_read(&bus, reg);
+    __set_PRIMASK(mask); return value;
+}
+static void paw_resync(void) { paw_output(false); paw_clock(false); delay_us(2); paw_clock(true); }
+void ew_hw_init(void) {
+    CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+    DWT->CYCCNT = 0; DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
+    HAL_GPIO_WritePin(GPIOA, GPIO_PIN_6|GPIO_PIN_7|GPIO_PIN_8|GPIO_PIN_9, GPIO_PIN_SET);
+    gpio_config(GPIOA, GPIO_PIN_6|GPIO_PIN_7|GPIO_PIN_8|GPIO_PIN_9, GPIO_MODE_OUTPUT_OD, GPIO_NOPULL);
+    gpio_config(GPIOC, GPIO_PIN_4|GPIO_PIN_5, GPIO_MODE_INPUT, GPIO_PULLUP);
+    gpio_config(GPIOB, GPIO_PIN_2|GPIO_PIN_10, GPIO_MODE_INPUT, GPIO_PULLUP);
+    HAL_GPIO_WritePin(GPIOA, rows[0], GPIO_PIN_RESET);
+    scan_at = HAL_GetTick() + 1;
+    HAL_GPIO_WritePin(GPIOB, GPIO_PIN_5, GPIO_PIN_SET);
+    HAL_GPIO_WritePin(GPIOB, GPIO_PIN_4, GPIO_PIN_RESET);
+    HAL_GPIO_WritePin(GPIOD, GPIO_PIN_1, GPIO_PIN_RESET);
+    gpio_config(GPIOB, GPIO_PIN_6|GPIO_PIN_7, GPIO_MODE_INPUT, GPIO_PULLUP);
+    hadc1.Init.ScanConvMode = ADC_SCAN_DISABLE;
+    hadc1.Init.NbrOfConversion = 1;
+    hadc1.Init.EOCSelection = ADC_EOC_SINGLE_CONV;
+    adc_ready = HAL_ADC_Init(&hadc1) == HAL_OK && HAL_ADCEx_Calibration_Start(&hadc1, ADC_SINGLE_ENDED) == HAL_OK;
+    HAL_GPIO_WritePin(GPIOB, GPIO_PIN_15, GPIO_PIN_SET);
+    adc_at = HAL_GetTick() + 10; /* allow switched potentiometer ground to settle */
+    gpio_config(GPIOC, GPIO_PIN_1|GPIO_PIN_2, GPIO_MODE_INPUT, GPIO_PULLDOWN);
+    imu.next = HAL_GetTick() + 20;
+    scroll_at = HAL_GetTick() + 20;
+    gpio_config(GPIOC, GPIO_PIN_13, GPIO_MODE_INPUT, GPIO_PULLUP);
+    gpio_config(GPIOB, GPIO_PIN_0, GPIO_MODE_INPUT, GPIO_PULLUP);
+    paw_output(false); paw_clock(true); paw.next = HAL_GetTick()+50;
+    gpio_config(GPIOC, GPIO_PIN_12, GPIO_MODE_INPUT, GPIO_PULLUP);
+    __HAL_TIM_SET_COMPARE(&htim1, TIM_CHANNEL_1, 0);
+    __HAL_TIM_SET_COMPARE(&htim1, TIM_CHANNEL_2, 0);
+    motor_ready = HAL_TIMEx_PWMN_Start(&htim1, TIM_CHANNEL_1) == HAL_OK &&
+                  HAL_TIMEx_PWMN_Start(&htim1, TIM_CHANNEL_2) == HAL_OK;
+}
+void ew_hw_task(uint32_t now) {
+    haptic_task(now);
+    matrix_task(now);
+    battery_task(now);
+    led_task(now);
+    ew_state.int1 = HAL_GPIO_ReadPin(GPIOC, GPIO_PIN_1);
+    ew_state.int2 = HAL_GPIO_ReadPin(GPIOC, GPIO_PIN_2);
+    ew_imu_task(&imu, &ew_state, now, bus_read, bus_write);
+    ew_state.scroll_push_n = HAL_GPIO_ReadPin(GPIOC, GPIO_PIN_13);
+    ew_state.scroll_pressed = ew_buttons_update(&scroll_button, !ew_state.scroll_push_n, now) != 0;
+    ew_scroll_task(&scroll_at, &ew_state, now, bus_read);
+    ew_state.paw_motion_n = HAL_GPIO_ReadPin(GPIOB, GPIO_PIN_0);
+    ew_paw_task(&paw, &ew_state, now, paw_read, paw_resync);
+    haptic_task(HAL_GetTick()); /* re-check deadlines after bounded bus operations */
+}
