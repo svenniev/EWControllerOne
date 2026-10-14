@@ -25,6 +25,24 @@ class AnalogTests(unittest.TestCase):
         self.assertIn('HAL_GPIO_WritePin(GPIOB, GPIO_PIN_15, GPIO_PIN_SET)', hw)
 
 class RegenerationTests(unittest.TestCase):
+    def test_led_dma_feeds_fixed_timer_register(self):
+        # The waveform source must advance; CCR1 must remain the destination.
+        # Reversing direction with MINC enabled advances through timer registers.
+        msp = (ROOT / 'Core/Src/stm32wbxx_hal_msp.c').read_text()
+        ioc = (ROOT / 'CubeMX.ioc').read_text()
+        expected = {
+            'Direction': 'DMA_MEMORY_TO_PERIPH',
+            'PeriphInc': 'DMA_PINC_DISABLE',
+            'MemInc': 'DMA_MINC_ENABLE',
+            'PeriphDataAlignment': 'DMA_PDATAALIGN_WORD',
+            'MemDataAlignment': 'DMA_MDATAALIGN_WORD',
+            'Mode': 'DMA_NORMAL',
+        }
+        for field, value in expected.items():
+            with self.subTest(field=field):
+                self.assertIn(f'hdma_tim2_ch1.Init.{field} = {value};', msp)
+                self.assertIn(f'Dma.TIM2_CH1.1.{field}={value}', ioc)
+
     def test_timer_polarity_and_ioc(self):
         main = (ROOT / 'Core/Src/main.c').read_text()
         timer = main[main.index('static void MX_TIM1_Init(void)\n{'):main.index('static void MX_TIM2_Init(void)\n{')]

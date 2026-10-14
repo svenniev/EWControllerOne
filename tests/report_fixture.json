@@ -60,6 +60,7 @@
   "strain_zero": 0,
   "strain_scale_un": -2147483648,
   "strain_mn": 2147483647,
+  "paw_enabled": 0,
   "paw_valid": 0,
   "paw_id": [
     0,

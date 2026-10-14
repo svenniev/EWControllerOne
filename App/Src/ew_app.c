@@ -1,4 +1,5 @@
 #include "ew_app.h"
+#include "ew_board_config.h"
 #include "main.h"
 #include "tusb.h"
 #include <stdio.h>
@@ -78,6 +79,7 @@ static void report(uint32_t now) {
         "\"strain_zero\":%ld,"
         "\"strain_scale_un\":%ld,"
         "\"strain_mn\":%ld,"
+        "\"paw_enabled\":%u,"
         "\"paw_valid\":%u,"
         "\"paw_id\":[%u,%u],"
         "\"paw_motion_n\":%u,"
@@ -93,7 +95,7 @@ static void report(uint32_t now) {
         ew_state.accel[0], ew_state.accel[1], ew_state.accel[2], ew_state.gyro[0], ew_state.gyro[1], ew_state.gyro[2], ew_state.temperature, ew_state.led_ok, ew_state.adc[0], ew_state.adc[1], ew_state.adc[2], ew_state.adc[3], ew_state.motor_left, ew_state.motor_right, ew_state.fault_n, ew_state.scroll_valid, ew_state.scroll_angle, ew_state.scroll_push_n, ew_state.scroll_pressed, (unsigned long)ew_state.scroll_errors,
         ew_state.strain_raw, ew_state.strain_ready, ew_state.strain_tared, ew_state.strain_calibrated,
         (long)ew_state.strain_zero, (long)ew_state.strain_scale, (long)ew_state.strain_mn,
-        ew_state.paw_valid, ew_state.paw_id1, ew_state.paw_id2, ew_state.paw_motion_n, ew_state.paw_status,
+        EW_ENABLE_PAW3205, ew_state.paw_valid, ew_state.paw_id1, ew_state.paw_id2, ew_state.paw_motion_n, ew_state.paw_status,
         ew_state.paw_quality, ew_state.dx, ew_state.dy, (unsigned long)ew_state.x_total, (unsigned long)ew_state.y_total,
         (unsigned long)ew_state.paw_errors, (unsigned long)ew_state.paw_overflows);
     tx_len = n > 0 && (size_t)n < sizeof(tx) ? (size_t)n : 0; tx_sent = 0;

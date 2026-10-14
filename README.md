@@ -38,6 +38,12 @@ python -m unittest discover -s tests -p "test_*.py"
 
 ## First board
 
+The current first-PCB build temporarily disables the unsoldered PAW3205 via
+`EW_ENABLE_PAW3205=0` in `App/Inc/ew_board_config.h`. No optical reads or
+resynchronization run; the sensor pads are released after GPIO initialization.
+Reports expose `paw_enabled:0` and `paw_valid:0`. Set the switch to 1 after
+soldering the sensor, then rebuild both configurations, test, and flash again.
+
 Flash the ELF/HEX with STM32CubeProgrammer through an ST-LINK/SWD connection.
 Select the intended target explicitly. This firmware has no CDC updater or
 bootloader command. Open its COM port at 115200, 8N1, no flow control, **DTR on**.

@@ -2,8 +2,11 @@
 #include "main.h"
 #include "tusb.h"
 #include "ew_sensors.h"
+#include "ew_board_config.h"
+#if EW_ENABLE_PAW3205
 #include "ew_paw.h"
 static ew_paw_t paw;
+#endif
 extern I2C_HandleTypeDef hi2c1;
 static ew_imu_t imu;
 static uint32_t scroll_at;
@@ -141,6 +144,7 @@ bool ew_strain_command(bool tare, uint32_t known_mn) {
     ew_state.strain_mn = ew_strain_force(&strain);
     return ok;
 }
+#if EW_ENABLE_PAW3205
 static void delay_us(uint32_t us) {
     uint32_t start = DWT->CYCCNT, cycles = us*(SystemCoreClock/1000000);
     while ((uint32_t)(DWT->CYCCNT-start) < cycles) { __NOP(); }
@@ -158,6 +162,7 @@ static uint8_t paw_read(uint8_t reg) {
     __set_PRIMASK(mask); return value;
 }
 static void paw_resync(void) { paw_output(false); paw_clock(false); delay_us(2); paw_clock(true); }
+#endif
 void ew_hw_init(void) {
     CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
     DWT->CYCCNT = 0; DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
@@ -181,8 +186,15 @@ void ew_hw_init(void) {
     imu.next = HAL_GetTick() + 20;
     scroll_at = HAL_GetTick() + 20;
     gpio_config(GPIOC, GPIO_PIN_13, GPIO_MODE_INPUT, GPIO_PULLUP);
+#if EW_ENABLE_PAW3205
     gpio_config(GPIOB, GPIO_PIN_0, GPIO_MODE_INPUT, GPIO_PULLUP);
     paw_output(false); paw_clock(true); paw.next = HAL_GetTick()+50;
+#else
+    /* Leave the unpopulated sensor pads undriven; no reads or resync pulses. */
+    gpio_config(GPIOB, GPIO_PIN_0|GPIO_PIN_1, GPIO_MODE_ANALOG, GPIO_NOPULL);
+    gpio_config(GPIOE, GPIO_PIN_4, GPIO_MODE_ANALOG, GPIO_NOPULL);
+    ew_state.paw_valid = false;
+#endif
     gpio_config(GPIOC, GPIO_PIN_12, GPIO_MODE_INPUT, GPIO_PULLUP);
     __HAL_TIM_SET_COMPARE(&htim1, TIM_CHANNEL_1, 0);
     __HAL_TIM_SET_COMPARE(&htim1, TIM_CHANNEL_2, 0);
@@ -200,7 +212,9 @@ void ew_hw_task(uint32_t now) {
     ew_state.scroll_push_n = HAL_GPIO_ReadPin(GPIOC, GPIO_PIN_13);
     ew_state.scroll_pressed = ew_buttons_update(&scroll_button, !ew_state.scroll_push_n, now) != 0;
     ew_scroll_task(&scroll_at, &ew_state, now, bus_read);
+#if EW_ENABLE_PAW3205
     ew_state.paw_motion_n = HAL_GPIO_ReadPin(GPIOB, GPIO_PIN_0);
     ew_paw_task(&paw, &ew_state, now, paw_read, paw_resync);
+#endif
     haptic_task(HAL_GetTick()); /* re-check deadlines after bounded bus operations */
 }

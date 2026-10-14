@@ -3,6 +3,18 @@
 Software build and simulated tests do not validate the PCB. Record board serial,
 firmware hash, instruments, actual results and date for each step below.
 
+First flash on 2026-10-14 passed DFU write/readback verification and CDC
+INFO/PING/20 Hz telemetry on COM6. PAW3205 remains unsoldered and disabled.
+See `validation.md` for the exact image and initial observations. Optical
+acceptance below is deferred until the sensor is fitted and re-enabled.
+On 2026-10-14 the user confirmed buttons, accelerometer, scrollwheel and all
+analog inputs work in the test app. Battery and motors are not fitted; battery
+reads about 0.45 V and strain reads zero. Measurements/calibration remain open.
+The LED DMA direction was corrected and the second flash verified. All 40
+post-flash reports showed `led_ok=1`, and the user confirmed visible LED
+animation on 2026-10-14. Scoped timing and individual LED order remain unverified.
+See `validation.md` for the current image hash and evidence.
+
 1. With outputs unloaded, verify 3.3 V, grounding, battery polarity, USB wiring,
    I2C pull-ups, crystal loading, SWD access and BOOT configuration against the
    schematic. Confirm motor driver opposite inputs are held at their intended

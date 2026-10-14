@@ -105,6 +105,8 @@ LED chain order: D-pad, Back, Start, Function, Y, X, B, A. GRB, MSB first,
 800 kbit/s, TIM2 period 79 at 64 MHz. Zero/one high times are 20/40 ticks
 (312.5/625 ns). A leading low slot and 256 trailing low slots provide >300 us
 latch time. DMA runs every 50 ms; each color is divided by 20 (maximum 12/255).
+DMA direction is memory-to-peripheral, with incrementing waveform source and
+fixed TIM2 CCR1 destination. Keep this setting in both the IOC and generated MSP.
 The DMA completion callback stops the output after the low tail. `led_ok` means
 the last DMA start succeeded; it is not optical confirmation of the LEDs.
 
@@ -118,6 +120,12 @@ Use a scope to prove the complementary polarity and motor-side direction inputs
 before connecting motors. Their supply is 3.3 V, not direct battery.
 
 ## PAW3205 protocol and known evidence gap
+
+First PCB (2026-10-14): PAW3205 is not fitted. `App/Inc/ew_board_config.h`
+temporarily defaults `EW_ENABLE_PAW3205` to 0. Initialization releases PB0,
+PB1 and PE4 to analog/no-pull mode; all optical polling and resync operations
+are compiled out. Telemetry reports disabled/invalid with no retry errors.
+Set the switch to 1 and rebuild after fitting the sensor.
 
 The supplied PAW3205DB-TJ3T PDF is an eight-page excerpt. Page 4 establishes
 ID1=0x30, ID2 high nibble=0xD, status=0x02, X=0x03, Y=0x04, quality=0x07,

@@ -56,3 +56,78 @@ uses the supplied PAW3205 register IDs and the linked PAW3204 family reference;
 that compatibility remains an explicitly documented hardware assumption.
 Firmware calibration is RAM-only and the diagnostic image is not production
 USB suspend-current compliant. BLE/HID/OLED/IR are outside this onboarding scope.
+
+
+## First hardware flash - 2026-10-14
+
+PAW3205 is not fitted. Added the default-off EW_ENABLE_PAW3205 switch in
+App/Inc/ew_board_config.h, guarded initialization/polling, and added the v1
+additive report field paw_enabled. The Release ELF contains no ew_paw_read,
+ew_paw_task, paw_read or paw_resync symbols. Generated CubeMX configuration
+is unchanged; the disabled sensor pads are released in application initialization.
+
+Debug and Release builds and image checks passed, as did all three configuration
+tests and all three CTest suites. Release BIN: 38028 bytes, SHA-256
+`8b30b7b953c38d10fd7739b4f209b4359af5893b49185286d57cf42a4b6f5265`. These results supersede the original
+image hashes above for the current first-PCB configuration.
+
+STM32CubeProgrammer 2.23.0 detected USB1, DFU 1.1, serial 208D307C3831,
+device ID 0x495 (STM32WB5x/35xx). The initial application vectors read erased.
+Programmed build/Release/EWControllerOne.bin at 0x08000000; the tool erased
+only corresponding sectors 0..9 and reported Download verified successfully.
+No option bytes, read protection or CPU2 firmware were changed. The subsequent
+start command at 0x08000000 succeeded.
+
+Windows enumerated USB VID:PID CAFE:4011 as COM6, USB serial
+005400393831500420393043. INFO identified EWControllerOne, firmware 1.0.0,
+protocol 1 and 64 MHz. PING succeeded. Six telemetry reports arrived at 50 ms
+intervals, with paw_enabled=0, paw_valid=0, paw_errors=0. The COM port was
+closed after this read-only smoke check; no motor/calibration commands were sent.
+
+Initial observations, not full hardware acceptance:
+
+- ADC valid; VDDA approximately 3.28 V. Battery reported 447..449 mV; verify
+  battery installation and divider against physical measurements.
+- IMU valid at 0x68, ID 0x67, zero errors and approximately 1 g on Z.
+- MT6701 scroll valid, zero errors; button matrix released.
+- Haptics reported off, fault_n=1. Motors were not exercised.
+- led_ok=0 in every sample: LED DMA needs follow-up; no optical confirmation.
+- Strain raw=0, uncalibrated: inspect assembly/signal before calibration.
+
+Raw logs are ignored local artifacts: build/first-flash-dfu.log,
+build/first-flash-start.log and build/first-flash-telemetry.ndjson.
+
+## LED DMA correction and second flash - 2026-10-14
+
+The user confirmed button presses, accelerometer, scrollwheel and all analog
+inputs work in the test app. Battery, motors and PAW3205 are not fitted. The
+user reported a driver error in the app; its cause has not been established.
+
+TIM2 CH1 DMA was incorrectly configured as peripheral-to-memory in both the
+generated MSP and CubeMX.ioc. HAL PWM DMA supplies the waveform as source and
+CCR1 as destination, so this direction combined with memory increment advances
+the destination through timer registers instead of advancing the waveform.
+Corrected both settings to DMA_MEMORY_TO_PERIPH. Added a regression check for
+direction, increment modes, transfer widths and normal mode in both files;
+it failed on the original direction and passed after correction.
+
+Debug and Release builds and image validation passed. All four configuration
+tests and all three CTest suites passed; git diff --check passed. Release BIN:
+38032 bytes, SHA-256
+`2ca82895b2440f0715c427cbb8ecf6080af92eebd7f43c819f7b4abb75ff94da`.
+This is the current flashed image, superseding the first-flash hash.
+
+At the user's request, programmed USB1 serial 208D307C3831 at 0x08000000.
+STM32CubeProgrammer erased corresponding sectors 0..9, reported Download
+verified successfully, and then started the application successfully. COM6
+returned; INFO and PING passed. All 40 reports over 1.95 seconds showed
+led_ok=1, paw_enabled=0 and haptic=[0,0]. IMU and scroll remained valid with
+zero errors. fault_n=1 in the captured reports (not asserted). The port was
+closed after this read-only check. No motor commands were sent.
+
+The user confirmed visible LED animation after this flash on 2026-10-14,
+confirming the DMA correction restores illumination. Oscilloscope timing and
+individual LED order remain unverified. The app's preview disclaimer is
+informational; led_ok alone cannot prove light output.
+Logs: build/led-fix-dfu.log, build/led-fix-start.log and
+build/led-fix-telemetry.ndjson (ignored local artifacts).

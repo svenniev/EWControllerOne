@@ -133,7 +133,8 @@ within v1; unknown protocol versions must disable actuation.
 | `strain_zero` | int32 tare ADC count |
 | `strain_scale_un` | int32 signed micro-newtons per ADC count |
 | `strain_mn` | int32 force mN, integer truncation toward zero; 0 before calibration |
-| `paw_valid` | 0/1, PAW ID verified for the latest read sequence |
+| `paw_enabled` | 0/1, compile-time optical driver enable; currently 0 for the unsoldered first PCB |
+| `paw_valid` | 0/1, PAW ID verified for the latest read sequence; 0 while disabled |
 | `paw_id` | Two uint8 IDs, expected `[48, 208..223]` |
 | `paw_motion_n` | Raw PB0 active-low motion signal |
 | `paw_status` | uint8 raw status; family-derived bit7 motion, bits4/3 Y/X overflow |
