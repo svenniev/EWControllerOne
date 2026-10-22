@@ -131,3 +131,90 @@ individual LED order remain unverified. The app's preview disclaimer is
 informational; led_ok alone cannot prove light output.
 Logs: build/led-fix-dfu.log, build/led-fix-start.log and
 build/led-fix-telemetry.ndjson (ignored local artifacts).
+
+## PAW3205 enabled after assembly - 2026-10-14
+
+The user fitted the PAW3205 and requested another DFU upload. Changed the
+default EW_ENABLE_PAW3205 to 1; retained the switch for unpopulated boards.
+Debug (73212-byte BIN) and Release (38616-byte BIN) builds and image checks
+passed, along with all four configuration tests and all three CTest suites.
+
+Current Release BIN SHA-256:
+`0bccd804459a5b9cee99bad73ec4e215e556b8078093570d8e63c724e6092bba`.
+Programmed USB1 serial 208D307C3831 at 0x08000000, corresponding sectors 0..9.
+STM32CubeProgrammer reported successful download verification and application
+start. This image supersedes the LED-fix image above and retains that fix.
+
+COM6 returned; INFO and PING passed. All 60 reports over 2.95 seconds showed
+paw_enabled=1 but paw_valid=0 and paw_id=[255,255]. The error count increased
+from 13 to 16 as discovery retried. Sensor communication is not accepted;
+the cause of the all-high ID reads remains undetermined. LED status stayed
+led_ok=1; IMU and scroll remained valid with zero errors, and haptic=[0,0].
+No motor commands were sent. COM6 was closed after the check.
+
+Logs: build/paw-enabled-dfu.log, build/paw-enabled-start.log and
+build/paw-enabled-telemetry.ndjson (ignored local artifacts).
+
+## Optical sensor replacement - 2026-10-14
+
+The user measured the original sensor's VDD at 3.3 V and VDDA at 0.4 V;
+power cycling did not resolve the issue. After replacing PAW3205, the user
+reported status 0x02, quality changing with coverage, and the red illumination
+LED dimming at rest and brightening with activity. Movement acceptance awaits
+optical alignment. These are user observations, not captured scope evidence.
+
+## BLE HID bring-up - 2026-10-14
+
+At the user's request, added a BLE gamepad and mouse named EW Controller One,
+alongside existing TinyUSB CDC diagnostics. Firmware version is 1.1.0; USB
+protocol remains v1 with additive BLE telemetry. See ble.md for report mapping,
+pairing, CPU2 binary versions/hashes and limitations.
+
+Debug and Release builds passed with application warnings treated as errors.
+Image validation covers USB, IPCC RX/TX and RTC wakeup vectors, CPU1 bounds,
+TinyUSB ownership and BLE entry points, and excludes the P2P demo service.
+Six configuration tests and five CTest suites passed, including new HID
+descriptor/report-size, axis range, signed total wrap, wheel wrap, clipping,
+retry preservation and reconnect/invalid-sensor baseline tests. The BLE wait
+test uses the actual ST sequencer to verify responses arriving before and during
+the wait, unrelated events, timeout reporting, continued diagnostics and no
+recursive BLE task execution.
+
+Debug BIN: 94192 bytes. Release BIN: 50770 bytes; SHA-256
+`6f549c29902b62b39ed144adcabf3d0000420615789735dc96400d7133f6e71c`.
+
+Initial CPU2 inventory on USB1 serial 208D307C3831: FUS 1.2.0, no wireless
+stack. The FUS upgrade required manual DFU re-entry after reset into CPU1.
+The first CubeProgrammer process crashed on reconnect. A subsequent first-install
+upgrade downloaded FUS 2.2.0; despite a CLI failure during reset, reconnecting
+confirmed version 0x02020000 and FUS_IDLE/FUS_NO_ERROR. BLE stack 1.24.0 was
+then installed successfully through FUS at staging address 0x080D0000.
+CubeProgrammer reported Firmware Upgrade Success; the shared firmware table
+confirmed wireless version 0x01180003 (1.24.0) and FUS 0x02020000 (2.2.0).
+
+Initial CPU1 uploads exposed leftover onboarding skips of IPCC/RTC initialization;
+these were removed. After a cold boot the user confirmed LED animation, but
+Windows reported Device Descriptor Request Failed and a BLE scan found no named
+advertisement. Review identified two further integration defects: CPU1 had not
+reserved the shared CLK48 clock from CPU2's RNG, and the command wait polled
+UTIL_SEQ_IsEvtPend outside UTIL_SEQ_WaitEvt, so it could not consume responses.
+The new build reserves semaphore 5 before clock setup and uses the sequencer's
+wait with a USB-serving idle hook. Programmed the above Release image through
+USB1 serial 208D307C3831 at 0x08000000 (sectors 0..12); CubeProgrammer reported
+Download verified successfully.
+
+After the user released BOOT0 and power-cycled, Windows enumerated TinyUSB CDC
+on COM6. INFO returned firmware 1.1.0 and 64 MHz SYSCLK; PING passed. All 40
+reports over 1.95 seconds showed ble_state=2 (advertising), ble_stage=5,
+ble_error=0, led_ok=1, paw_valid=1 with IDs [48,209], imu_valid=1 and
+scroll_valid=1. PAW, IMU and scroll error counts and dropped reports were zero;
+motors remained [0,0]. No motor commands were sent; COM6 was closed afterward.
+
+A ten-second host BLE scan received EW Controller One at public address
+00:80:E1:27:58:B3, advertising HID service 0x1812, with a recorded RSSI of
+-54 dBm. This confirms over-the-air advertising; pairing, encrypted HID input,
+reconnection and antenna range/matching remain unverified. Optical motion still
+awaits alignment. The user previously confirmed LED animation after a cold boot.
+
+Logs: build/ble-hid-clock-wait-flash.log, build/ble-hid-telemetry.ndjson and
+build/ble-advertising.json (ignored local artifacts).

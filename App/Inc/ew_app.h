@@ -13,11 +13,14 @@ typedef struct {
     int32_t strain_scale;
     bool strain_calibrated, strain_ready, strain_tared;
     uint8_t motor_left, motor_right;
+    uint8_t ble_state, ble_error, ble_stage, ble_encrypted, ble_subscribed;
+    uint32_t ble_reports;
 } ew_state_t;
 extern ew_state_t ew_state;
 void ew_app_init(void);
 void ew_app_task(void);
 void ew_usb_init(void);
+void ew_usb_claim_clock(void);
 void ew_hw_init(void);
 void ew_hw_task(uint32_t now);
 

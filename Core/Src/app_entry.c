@@ -35,7 +35,9 @@
 
 /* Private includes -----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-
+#include "ew_ble.h"
+/* Keep sensor sampling, motor deadlines and USB alive during CPU2 commands. */
+#define UTIL_SEQ_WaitEvt(event) ew_ble_wait_evt(event)
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/

@@ -1,5 +1,6 @@
 #include "main.h"
 #include "ew_app.h"
+#include "hw_conf.h"
 #include "tusb.h"
 #include <string.h>
 #include <stdio.h>
@@ -45,6 +46,11 @@ const uint16_t *tud_descriptor_string_cb(uint8_t index, uint16_t langid) {
     if (n > 63) n = 63;
     for (size_t i = 0; i < n; ++i) result[i+1] = (uint8_t)s[i];
     result[0] = (uint16_t)((TUSB_DESC_STRING << 8) | (2*n+2)); return result;
+}
+void ew_usb_claim_clock(void) {
+    /* AN5289: CPU2's RNG shares CLK48. Hold Sem5 for the lifetime of USB,
+     * starting before clock configuration and before CPU2 is booted. */
+    while (HAL_HSEM_FastTake(CFG_HW_CLK48_CONFIG_SEMID) != HAL_OK) {}
 }
 void ew_usb_init(void) {
     GPIO_InitTypeDef gpio = {0};

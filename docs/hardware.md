@@ -1,7 +1,7 @@
 # Hardware contract and bring-up decisions
 
 The source hardware notes are local `docs/specs/AGENTS.md`. This document keeps
-the operational mapping under version control. Firmware version: 1.0.0, protocol 1.
+the operational mapping under version control. Firmware version: 1.1.0, protocol 1.
 
 ## MCU and clocks
 
@@ -12,9 +12,10 @@ the PLL: N=32, R=2 gives 64 MHz CPU1/AHB/APB/timer clocks; CPU2 HCLK remains
 Voltage scale 1, flash latency 3. CubeMX's medium-high LSE drive and optional
 OTP HSE tuning are retained; neither establishes correct PCB crystal loading.
 
-BLE startup/processing and its IPCC/RTC initialization are bypassed in USER CODE
-hooks. No low-power STOP loop is entered. HSE pre-configuration still reads the
-factory OTP when present. BLE gamepad/mouse and USB HID are later product work.
+BLE startup/processing is enabled for the gamepad/mouse HID bring-up described
+in `ble.md`. IPCC/RTC use the generated configuration. No low-power STOP loop
+is entered. HSE pre-configuration still reads factory OTP when present.
+USB remains CDC; USB HID is later product work.
 
 ## Pin map
 
@@ -121,11 +122,11 @@ before connecting motors. Their supply is 3.3 V, not direct battery.
 
 ## PAW3205 protocol and known evidence gap
 
-First PCB (2026-10-14): PAW3205 is not fitted. `App/Inc/ew_board_config.h`
-temporarily defaults `EW_ENABLE_PAW3205` to 0. Initialization releases PB0,
-PB1 and PE4 to analog/no-pull mode; all optical polling and resync operations
-are compiled out. Telemetry reports disabled/invalid with no retry errors.
-Set the switch to 1 and rebuild after fitting the sensor.
+First PCB (2026-10-14): the user has now fitted the PAW3205.
+`App/Inc/ew_board_config.h` defaults `EW_ENABLE_PAW3205` to 1, enabling optical
+initialization and polling. The switch remains available for unpopulated boards:
+setting it to 0 releases PB0, PB1 and PE4 to analog/no-pull mode and compiles out
+optical polling/resync. Rebuild and flash after changing this setting.
 
 The supplied PAW3205DB-TJ3T PDF is an eight-page excerpt. Page 4 establishes
 ID1=0x30, ID2 high nibble=0xD, status=0x02, X=0x03, Y=0x04, quality=0x07,

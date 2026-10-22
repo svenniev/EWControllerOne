@@ -4,9 +4,11 @@ Software build and simulated tests do not validate the PCB. Record board serial,
 firmware hash, instruments, actual results and date for each step below.
 
 First flash on 2026-10-14 passed DFU write/readback verification and CDC
-INFO/PING/20 Hz telemetry on COM6. PAW3205 remains unsoldered and disabled.
-See `validation.md` for the exact image and initial observations. Optical
-acceptance below is deferred until the sensor is fitted and re-enabled.
+INFO/PING/20 Hz telemetry on COM6. The user has since fitted PAW3205 and the
+firmware now enables it. After replacing the original sensor (VDDA measured
+0.4 V), the user reports live quality changes and adaptive illumination.
+Optical alignment and motion acceptance below remain to be completed.
+See `validation.md` for the exact image and observations.
 On 2026-10-14 the user confirmed buttons, accelerometer, scrollwheel and all
 analog inputs work in the test app. Battery and motors are not fitted; battery
 reads about 0.45 V and strain reads zero. Measurements/calibration remain open.
@@ -59,7 +61,10 @@ See `validation.md` for the current image hash and evidence.
     PAW overflows, reboot detection and haptic shutdown latency. Verify the
     battery/USB supply budget under simultaneous loads.
 
-Known scope exclusions: BLE/HID, OLED, IR commands, persistent calibration,
+BLE HID bring-up is now implemented; follow the additional acceptance checks
+in `ble.md` for pairing, input reports, reconnect and RF range.
+
+Known scope exclusions: OLED, IR commands, persistent calibration,
 CDC firmware upload, battery percentage estimation and full USB low-power
 certification. The diagnostic loop stays awake during suspend; it stops motors
 and charging but is not a production USB suspend-current implementation.

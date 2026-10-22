@@ -36,6 +36,11 @@ add_executable(${CMAKE_PROJECT_NAME})
 
 # Add STM32CubeMX generated sources
 add_subdirectory(cmake/stm32cubemx)
+# Replace the generated P2P demo with the application-owned HID profile.
+# This selection survives CubeMX regeneration without editing vendor services.
+get_target_property(EW_GENERATED_SOURCES ${CMAKE_PROJECT_NAME} SOURCES)
+list(FILTER EW_GENERATED_SOURCES EXCLUDE REGEX "/STM32_WPAN/App/(app_ble|p2p_server_app)\\.c$")
+set_property(TARGET ${CMAKE_PROJECT_NAME} PROPERTY SOURCES ${EW_GENERATED_SOURCES})
 
 # Link directories setup
 target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE
@@ -70,7 +75,8 @@ target_link_libraries(${CMAKE_PROJECT_NAME}
 include(cmake/tinyusb.cmake)
 set(EW_APP_SOURCES
     App/Src/ew_paw.c App/Src/ew_sensors.c App/Src/ew_app.c
-    App/Src/ew_core.c App/Src/ew_hw.c App/Src/ew_usb.c)
+    App/Src/ew_core.c App/Src/ew_hw.c App/Src/ew_usb.c
+    App/Src/ew_hid.c App/Src/ew_ble.c App/Src/ew_ble_wait.c)
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE ${EW_APP_SOURCES})
 set_source_files_properties(${EW_APP_SOURCES} PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra;-Werror")
 target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE App/Inc)

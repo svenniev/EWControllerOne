@@ -3,7 +3,9 @@
 Diagnostic firmware for STM32WB55RGV6. TinyUSB exposes one Windows CDC COM port.
 The loop reads the matrix, battery, four analog controls, IMU, scrollwheel,
 strain gauge and PAW3205, animates eight LEDs, and accepts bounded haptic and
-strain-calibration commands. This image does not start BLE or expose HID.
+strain-calibration commands. BLE advertises as **EW Controller One**, exposing
+a HID gamepad and mouse alongside USB CDC. See [BLE bring-up](docs/ble.md) for
+pairing, mappings, CPU2 dependencies and current limitations.
 
 ## Build and test
 
@@ -25,7 +27,8 @@ CMSIS, and ST WPAN source libraries remain tracked; downloads are ignored.
 
 Outputs: `build/Debug/EWControllerOne.{elf,hex,bin}` and the equivalent Release
 directory. Binary load address: `0x08000000`. The generated linker layout
-reserves 512 KiB for CPU1. No CPU2 wireless firmware is needed for this image.
+reserves 512 KiB for CPU1. BLE requires the matching CPU2 wireless firmware;
+USB diagnostics remain available if CPU2 firmware is missing.
 
 Host tests can also run on another C compiler using:
 
@@ -38,11 +41,11 @@ python -m unittest discover -s tests -p "test_*.py"
 
 ## First board
 
-The current first-PCB build temporarily disables the unsoldered PAW3205 via
-`EW_ENABLE_PAW3205=0` in `App/Inc/ew_board_config.h`. No optical reads or
-resynchronization run; the sensor pads are released after GPIO initialization.
-Reports expose `paw_enabled:0` and `paw_valid:0`. Set the switch to 1 after
-soldering the sensor, then rebuild both configurations, test, and flash again.
+The PAW3205 is now fitted and enabled via `EW_ENABLE_PAW3205=1` in
+`App/Inc/ew_board_config.h`. Reports expose `paw_enabled:1`; `paw_valid` reflects
+sensor communication. For boards without the sensor, set the switch to 0 to
+disable optical reads/resynchronization and release the sensor pads. Rebuild
+both configurations, test, and flash after changing this setting.
 
 Flash the ELF/HEX with STM32CubeProgrammer through an ST-LINK/SWD connection.
 Select the intended target explicitly. This firmware has no CDC updater or

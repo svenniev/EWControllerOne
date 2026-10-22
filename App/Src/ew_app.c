@@ -26,7 +26,7 @@ static void command(char *line) {
     if (p || count < 2 || !ew_u32(words[0], &id)) { reply(0, "syntax"); return; }
     if (!strcmp(words[1], "PING") && count == 2) { reply(id, NULL); }
     else if (!strcmp(words[1], "INFO") && count == 2) {
-        tx_len = (size_t)snprintf(tx, sizeof(tx), "{\"type\":\"info\",\"v\":1,\"id\":%lu,\"ok\":true,\"firmware\":\"1.0.0\",\"board\":\"EWControllerOne\",\"report_ms\":%lu,\"sysclk_hz\":%lu,\"calibration_persistent\":false}\n",
+        tx_len = (size_t)snprintf(tx, sizeof(tx), "{\"type\":\"info\",\"v\":1,\"id\":%lu,\"ok\":true,\"firmware\":\"1.1.0\",\"board\":\"EWControllerOne\",\"report_ms\":%lu,\"sysclk_hz\":%lu,\"calibration_persistent\":false}\n",
             (unsigned long)id, (unsigned long)report_ms, (unsigned long)SystemCoreClock); tx_sent = 0;
     } else if (!strcmp(words[1], "REPORT") && count == 3 && ew_u32(words[2], &value)
                && (value == 0 || (value >= 20 && value <= 1000))) {
@@ -88,7 +88,9 @@ static void report(uint32_t now) {
         "\"paw_delta\":[%d,%d],"
         "\"paw_total\":[%lu,%lu],"
         "\"paw_errors\":%lu,"
-        "\"paw_overflows\":%lu}\n",
+        "\"paw_overflows\":%lu,"
+        "\"ble_state\":%u,\"ble_error\":%u,\"ble_stage\":%u,"
+        "\"ble_encrypted\":%u,\"ble_subscribed\":%u,\"ble_reports\":%lu}\n",
         (unsigned long)sequence++, (unsigned long)now, (unsigned long)dropped, ew_state.buttons, ew_state.matrix_ghost, ew_state.adc_valid, ew_state.battery_raw, ew_state.battery_mv, ew_state.vdda_mv,
         ew_state.en1, ew_state.en2, ew_state.nce, ew_state.pgood_n, ew_state.chg_n,
         ew_state.imu_valid, ew_state.imu_id, ew_state.imu_address, (unsigned long)ew_state.imu_errors, ew_state.int1, ew_state.int2,
@@ -97,7 +99,9 @@ static void report(uint32_t now) {
         (long)ew_state.strain_zero, (long)ew_state.strain_scale, (long)ew_state.strain_mn,
         EW_ENABLE_PAW3205, ew_state.paw_valid, ew_state.paw_id1, ew_state.paw_id2, ew_state.paw_motion_n, ew_state.paw_status,
         ew_state.paw_quality, ew_state.dx, ew_state.dy, (unsigned long)ew_state.x_total, (unsigned long)ew_state.y_total,
-        (unsigned long)ew_state.paw_errors, (unsigned long)ew_state.paw_overflows);
+        (unsigned long)ew_state.paw_errors, (unsigned long)ew_state.paw_overflows,
+        ew_state.ble_state, ew_state.ble_error, ew_state.ble_stage,
+        ew_state.ble_encrypted, ew_state.ble_subscribed, (unsigned long)ew_state.ble_reports);
     tx_len = n > 0 && (size_t)n < sizeof(tx) ? (size_t)n : 0; tx_sent = 0;
 }
 static void session_end(void) {

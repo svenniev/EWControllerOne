@@ -25,6 +25,22 @@ class AnalogTests(unittest.TestCase):
         self.assertIn('HAL_GPIO_WritePin(GPIOB, GPIO_PIN_15, GPIO_PIN_SET)', hw)
 
 class RegenerationTests(unittest.TestCase):
+    def test_usb_clock_is_reserved_before_cpu2_start(self):
+        main = (ROOT / 'Core/Src/main.c').read_text()
+        usb = (ROOT / 'App/Src/ew_usb.c').read_text()
+        self.assertLess(main.index('ew_usb_claim_clock();'), main.index('PeriphCommonClock_Config();'))
+        self.assertLess(main.index('ew_usb_claim_clock();'), main.index('MX_APPE_Init();'))
+        self.assertIn('HAL_HSEM_FastTake(CFG_HW_CLK48_CONFIG_SEMID)', usb)
+        self.assertNotIn('HAL_HSEM_Release(CFG_HW_CLK48_CONFIG_SEMID', usb)
+
+    def test_ble_peripheral_init_is_not_bypassed(self):
+        main = (ROOT / 'Core/Src/main.c').read_text()
+        for peripheral in ('IPCC', 'RTC'):
+            block = main.split(f'/* USER CODE BEGIN {peripheral}_Init 0 */')[1].split(f'/* USER CODE END {peripheral}_Init 0 */')[0]
+            self.assertNotIn('return;', block)
+        self.assertNotIn('#define MX_APPE_Init()', main)
+        self.assertNotIn('#define MX_APPE_Process()', main)
+
     def test_led_dma_feeds_fixed_timer_register(self):
         # The waveform source must advance; CCR1 must remain the destination.
         # Reversing direction with MINC enabled advances through timer registers.

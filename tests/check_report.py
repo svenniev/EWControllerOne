@@ -7,6 +7,7 @@ assert raw.endswith(b'\n') and len(raw) < 1536
 report = json.loads(raw)
 assert report['type'] == 'report' and report['v'] == 1
 assert report['paw_enabled'] in (0, 1)
+assert all(key in report for key in ('ble_state', 'ble_error', 'ble_stage', 'ble_encrypted', 'ble_subscribed', 'ble_reports'))
 assert report['buttons'] == 65535
 assert report['accel'][0] == -32768 and report['gyro'][2] == 32767
 assert report['paw_total'][0] == 4294967295

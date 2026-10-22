@@ -19,10 +19,15 @@ for line in subprocess.check_output([a.nm, str(a.build / 'EWControllerOne.elf')]
     if len(parts) == 3:
         symbols[parts[2]] = (int(parts[0], 16), parts[1])
 assert 'dcd_int_handler' in symbols
-for name in ('HAL_PCD_Init', 'HAL_PCD_IRQHandler', 'MX_APPE_Init', 'MX_APPE_Process'):
+for name in ('HAL_PCD_Init', 'HAL_PCD_IRQHandler', 'P2PS_STM_Init'):
     assert name not in symbols, f'Unexpected active subsystem: {name}'
-# STM32WB55 IRQ numbers from CMSIS, USB HP=19 and LP=20.
-for name, irq in [('USB_HP_IRQHandler', 19), ('USB_LP_IRQHandler', 20)]:
+for name in ('MX_APPE_Init', 'MX_APPE_Process', 'APP_BLE_Init', 'ew_ble_task',
+             'HAL_IPCC_Init', 'HAL_RTC_Init'):
+    assert name in symbols, f'Missing BLE subsystem: {name}'
+# STM32WB55 IRQ numbers from CMSIS; check USB and CPU2 transport vectors.
+for name, irq in [('USB_HP_IRQHandler', 19), ('USB_LP_IRQHandler', 20),
+                  ('IPCC_C1_RX_IRQHandler', 44), ('IPCC_C1_TX_IRQHandler', 45),
+                  ('RTC_WKUP_IRQHandler', 3)]:
     address, kind = symbols[name]
     assert kind == 'T', f'{name} must override weak startup handler'
     vector, = struct.unpack_from('<I', image, 4 * (16 + irq))

@@ -1,5 +1,8 @@
 # Controller One diagnostic protocol v1
 
+BLE HID runs alongside this USB protocol. Additive `ble_*` telemetry fields
+and HID mappings are documented in [BLE bring-up](ble.md).
+
 ## Transport and session
 
 One TinyUSB CDC ACM interface on full-speed USB; Windows inbox `usbser` driver.

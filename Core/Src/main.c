@@ -22,9 +22,7 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "ew_app.h"
-/* Diagnostic boot must not depend on CPU2 firmware or enter BLE STOP mode. */
-#define MX_APPE_Init() ((void)0)
-#define MX_APPE_Process() ((void)0)
+#include "ew_ble.h"
 
 /* USER CODE END Includes */
 
@@ -106,7 +104,7 @@ int main(void)
   MX_APPE_Config();
 
   /* USER CODE BEGIN Init */
-
+  ew_usb_claim_clock();
   /* USER CODE END Init */
 
   /* Configure the system clock */
@@ -150,6 +148,7 @@ int main(void)
 
     /* USER CODE BEGIN 3 */
     ew_app_task();
+    ew_ble_task();
   }
   /* USER CODE END 3 */
 }
@@ -403,8 +402,7 @@ static void MX_IPCC_Init(void)
 {
 
   /* USER CODE BEGIN IPCC_Init 0 */
-  /* CPU2 is not booted in the diagnostic image. */
-  return;
+  /* BLE uses the generated IPCC transport initialization. */
 
   /* USER CODE END IPCC_Init 0 */
 
@@ -452,8 +450,7 @@ static void MX_RTC_Init(void)
 {
 
   /* USER CODE BEGIN RTC_Init 0 */
-  /* No BLE timer server in the diagnostic image. LSE remains enabled for crystal testing. */
-  return;
+  /* BLE timer server requires a valid initialized RTC handle. */
 
   /* USER CODE END RTC_Init 0 */
 

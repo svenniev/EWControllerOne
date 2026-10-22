@@ -11,6 +11,31 @@ else()
 endif()
 add_test(NAME ew_core COMMAND ew_core_tests)
 
+add_executable(ew_hid_tests test_hid.c ../App/Src/ew_hid.c)
+target_include_directories(ew_hid_tests PRIVATE ../App/Inc)
+if(MSVC)
+    target_compile_options(ew_hid_tests PRIVATE /W4 /WX /UNDEBUG)
+else()
+    target_compile_options(ew_hid_tests PRIVATE -Wall -Wextra -Werror -UNDEBUG)
+endif()
+add_test(NAME ew_hid COMMAND ew_hid_tests)
+
+# Exercise the real ST sequencer on the host. MSVC has no weak functions:
+# rename only its default idle-hook definition so the application hook wins.
+file(READ ../Utilities/sequencer/stm32_seq.c EW_SEQ_SOURCE)
+string(REPLACE "__WEAK void UTIL_SEQ_EvtIdle(" "void ST_Default_EvtIdle(" EW_SEQ_SOURCE "${EW_SEQ_SOURCE}")
+file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/stm32_seq_host.c "${EW_SEQ_SOURCE}")
+add_executable(ew_ble_wait_tests test_ble_wait.c ../App/Src/ew_ble_wait.c
+    ${CMAKE_CURRENT_BINARY_DIR}/stm32_seq_host.c)
+target_include_directories(ew_ble_wait_tests PRIVATE mocks ../App/Inc ../Utilities/sequencer)
+if(MSVC)
+    target_compile_options(ew_ble_wait_tests PRIVATE /W4 /WX /UNDEBUG)
+else()
+    target_compile_options(ew_ble_wait_tests PRIVATE -Wall -Wextra -Werror -UNDEBUG)
+endif()
+add_test(NAME ew_ble_response_wait COMMAND ew_ble_wait_tests)
+set_tests_properties(ew_ble_response_wait PROPERTIES TIMEOUT 5)
+
 add_executable(ew_app_tests test_app.c ../App/Src/ew_app.c ../App/Src/ew_core.c)
 target_include_directories(ew_app_tests PRIVATE mocks ../App/Inc)
 target_compile_definitions(ew_app_tests PRIVATE _CRT_SECURE_NO_WARNINGS)
