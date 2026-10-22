@@ -47,6 +47,16 @@ uint16_t ew_battery_mv(uint16_t raw, uint16_t vdda_mv) {
     return (uint16_t)(((uint64_t)raw * vdda_mv * 147 + 204750) / 409500);
 }
 
+uint8_t ew_battery_percent(uint16_t mv) {
+    /* Approximate resting 1S Li-ion curve, not a coulomb counter. */
+    static const uint16_t volts[]={3300,3500,3600,3700,3800,3900,4000,4100,4200};
+    static const uint8_t level[]={0,5,10,25,50,70,85,95,100};
+    if (mv<=volts[0]) return 0;
+    for (unsigned i=1;i<sizeof(level);++i) if (mv<volts[i])
+        return (uint8_t)(level[i-1]+(mv-volts[i-1])*(level[i]-level[i-1])/(volts[i]-volts[i-1]));
+    return 100;
+}
+
 void ew_rainbow(uint8_t phase, uint32_t words[EW_LED_WORDS]) {
     words[0] = 0; /* leading low slot for deterministic DMA/preload startup */
     for (unsigned led=0; led<8; ++led) {

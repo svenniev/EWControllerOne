@@ -25,6 +25,14 @@ class AnalogTests(unittest.TestCase):
         self.assertIn('HAL_GPIO_WritePin(GPIOB, GPIO_PIN_15, GPIO_PIN_SET)', hw)
 
 class RegenerationTests(unittest.TestCase):
+    def test_dfu_handoff_restores_flash_interrupts_before_hal(self):
+        main = (ROOT / 'Core/Src/main.c').read_text()
+        boot = (ROOT / 'App/Src/ew_boot.c').read_text()
+        self.assertLess(main.index('ew_boot_prepare();'), main.index('HAL_Init();'))
+        self.assertIn('SCB->VTOR=FLASH_BASE', boot)
+        self.assertLess(boot.index('SCB->VTOR=FLASH_BASE'), boot.index('__enable_irq()'))
+        self.assertIn('USER_VECT_TAB_ADDRESS', (ROOT / 'CMakeLists.txt').read_text())
+
     def test_usb_clock_is_reserved_before_cpu2_start(self):
         main = (ROOT / 'Core/Src/main.c').read_text()
         usb = (ROOT / 'App/Src/ew_usb.c').read_text()

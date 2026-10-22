@@ -1,11 +1,25 @@
 # EIKONAL.WORKS Controller One bring-up
 
-Diagnostic firmware for STM32WB55RGV6. TinyUSB exposes one Windows CDC COM port.
-The loop reads the matrix, battery, four analog controls, IMU, scrollwheel,
-strain gauge and PAW3205, animates eight LEDs, and accepts bounded haptic and
-strain-calibration commands. BLE advertises as **EW Controller One**, exposing
-a HID gamepad and mouse alongside USB CDC. See [BLE bring-up](docs/ble.md) for
-pairing, mappings, CPU2 dependencies and current limitations.
+Prototype firmware for STM32WB55RGV6, with boot-selected BLE HID, USB HID and
+TinyUSB CDC diagnostics. Hold a selector while powering on or resetting:
+
+| Held button | Mode |
+| --- | --- |
+| None | BLE gamepad + mouse (EW Controller One) |
+| A | BLE gamepad; trackball drives a centring right stick |
+| B | USB gamepad + mouse |
+| X | USB gamepad; trackball drives a centring right stick |
+| Y | Original USB CDC assembly/calibration/test mode; BLE off |
+
+Hold through the first 80 ms of application startup, then release. Multiple
+selectors use Y > X > B > A; a ghosted matrix enters diagnostics. Modes stay
+latched until reset. USB HID modes have no CDC interface. BLE modes retain CDC
+for diagnostics and USB charging, but emit HID only over BLE. Y keeps protocol
+v1 and all existing commands for the Windows test application.
+
+The loop reads the matrix, battery, analog controls, IMU, scrollwheel, strain
+and PAW3205, and animates eight LEDs. See [HID modes and mappings](docs/modes.md),
+[BLE details](docs/ble.md), and [validation evidence](docs/validation.md).
 
 ## Build and test
 

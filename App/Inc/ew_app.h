@@ -17,10 +17,13 @@ typedef struct {
     uint32_t ble_reports;
 } ew_state_t;
 extern ew_state_t ew_state;
+void ew_boot_prepare(void);
 void ew_app_init(void);
 void ew_app_task(void);
 void ew_usb_init(void);
 void ew_usb_claim_clock(void);
+void ew_usb_task(void);
+uint16_t ew_hw_boot_buttons(bool *ghost);
 void ew_hw_init(void);
 void ew_hw_task(uint32_t now);
 

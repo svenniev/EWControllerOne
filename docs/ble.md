@@ -1,7 +1,7 @@
 # BLE HID antenna bring-up
 
 The device advertises as **EW Controller One**, using HID over GATT (0x1812)
-with gamepad appearance. USB remains TinyUSB CDC for diagnostics. BLE runs
+with gamepad appearance. Hold A at boot for gamepad-only; see modes.md. USB remains TinyUSB CDC for diagnostics. BLE runs
 whether or not a COM session is open. This is a generic HID device, not XInput.
 
 ## Reports and pairing
@@ -14,21 +14,23 @@ pairing window and production identity provisioning remain future work.
 
 | Report ID | Contents | Mapping |
 | --- | --- | --- |
-| 1 | 16 buttons, four unsigned 16-bit axes (0..4095) | Matrix bits 0..15; analog[0..3] as X, Y, Z, Rz |
+| 1 | 17 buttons, hat, seven 16-bit axes (0..4095) | Matrix + scroll press; X/Y left stick, Rx/Ry trackball in A mode, Z/Rz analog controls, Slider scroll angle |
 | 2 | Three buttons, signed 16-bit relative X/Y, signed 8-bit wheel | Left/right trigger matrix bits 3/7, scroll press as middle button; PAW totals; MT6701 wheel |
 
 Gamepad reports are sent on changes and at least every 100 ms while subscribed,
 limited to one per 10 ms. Mouse reports are sent on changes, at the same limit.
 Wheel mapping is 32 steps/revolution using the shortest signed 14-bit angular
 delta. Disconnected, suspended or invalid sensor movement is discarded; failed
-notification enqueue retains unsent movement. Optical alignment is still needed.
+notification enqueue retains unsent movement. The user reported optical movement
+working on 2026-10-22; HID motion acceptance is separate.
 Gamepad axes currently expose raw travel without center calibration or dead zone.
 
 This is a Report Protocol HID device, without keyboard or boot-mouse protocol.
-HID Information and Control Point, Report Map and two Report Reference descriptors
-are exposed. Battery Service currently reports 0 as a bring-up placeholder;
-no battery percentage model is implemented. Device Information PnP identity
-uses the existing development USB VID/PID CAFE:4011 and must change for production.
+HID Information and Control Point, Report Map and per-input Report Reference descriptors
+are exposed. Battery Service reads/notifies a voltage-derived 1S Li-ion estimate,
+updated once per second when ADC readings are valid. This is not a fuel gauge.
+Device Information uses development VID CAFE, PID 4012 (combo) or 4013 (gamepad),
+revision 0200; production needs assigned IDs.
 BLE provides no motor output reports. Existing bounded USB motor controls remain.
 
 ## Firmware dependencies
@@ -45,8 +47,8 @@ polling `UTIL_SEQ_IsEvtPend` outside an active sequencer wait cannot detect
 responses. A host test exercises this against the actual ST sequencer.
 CPU1 takes CLK48 semaphore 5 before clock configuration and holds it while
 USB is enabled, preventing CPU2's RNG clock management from disabling USB's
-shared clock (ST AN5289, shared peripherals). A cold normal boot after DFU
-is required for acceptance; a bootloader jump alone can retain CPU2 state.
+shared clock (ST AN5289, shared peripherals). The 1.2.0 startup explicitly restores flash vectors and CPU1 interrupts after
+a ROM DFU jump. Cold boot and reset still require hardware acceptance.
 
 CPU2 binaries are pinned to the installed ST package; do not commit downloads:
 
@@ -86,3 +88,42 @@ Confirm USB telemetry continues during pairing and with a missing CPU2 stack.
 Check range and RSSI at repeatable distances and orientations. Advertising
 alone demonstrates some RF operation, not antenna matching or RF compliance;
 matching and conducted/radiated performance require suitable instruments.
+
+## Windows input correction in 1.2.0
+
+The original callback treated the base of TL_EvtPacket_t as an HCI UART packet.
+That base contains queue links. Decode evtserial.evt instead, matching ST's
+transport contract; otherwise connection/encryption/CCCD events never reach the
+application despite successful CPU2 pairing. The regression test uses ST's
+actual TL packet declarations and nonzero queue-header bytes.
+
+Link security is also queried on connection and every second; restored CCCDs
+are re-read after encryption. CCCD changes request database storage outside the
+callback. Reports remain gated on encryption and subscription. Gamepad-only
+uses a distinct static-random address to isolate its GATT layout from combo's
+public-address cache. Following the 1.1-to-1.2 descriptor change, remove the old
+Windows pairing and pair again. Pairing was authorized for this development PC.
+
+### Verified Windows cache recovery (2026-10-22)
+
+After a cold boot, firmware 1.2.0 connected and encrypted but had no report
+subscriptions. Windows still had the previous CAFE:4011/revision 0100 identity
+and the old four-axis, sixteen-button layout. Removing that specific Bluetooth
+pairing and pairing again changed discovery to CAFE:4012/revision 0200 and
+created both a HID game controller and HID-compliant mouse. Both subscriptions
+became active (`ble_subscribed=3`), with no BLE error. Windows HID reads received
+19-byte report-ID-1 packets, including changing analog inputs and a B press.
+The user confirmed BLE inputs worked. No firmware change was needed for this
+recovery. See modes.md for the separate pairing required by A mode.
+
+### A-mode startup correction in 1.2.1
+
+On hardware, A correctly selected `ble_gamepad`, but stopped at stage 2 with
+status 0x01 (Unknown HCI Command). The combo initialization had already passed
+the common commands; A's additional raw HCI LE Set Random Address command was
+unsupported by the installed CPU2 full stack. Configure the static random
+identity through `aci_hal_write_config_data(CONFIG_DATA_RANDOM_ADDRESS_OFFSET,
+CONFIG_DATA_RANDOM_ADDRESS_LEN, address)` instead. This follows the installed
+CubeWB v1.24.0 BLE_CableReplacement static-random-address example and the local
+vendor API documentation in ble_hal_aci.h. Address derivation, report layouts
+and the already-working combo/USB profiles are unchanged.

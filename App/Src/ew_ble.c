@@ -1,9 +1,11 @@
 #include "ew_ble.h"
 #include "ew_hid.h"
+#include "ew_mode.h"
 #include "app_common.h"
 #include "app_conf.h"
 #include "ble.h"
 #include "tl.h"
+#include "ew_ble_transport.h"
 #include "hci_tl.h"
 #include "shci.h"
 #include "stm32_seq.h"
@@ -14,6 +16,10 @@
 #define NO_CONNECTION 0xFFFF
 PLACE_IN_SECTION("MB_MEM1") ALIGN(4) static TL_CmdPacket_t command_buffer;
 static uint16_t hid_service, gamepad_char, mouse_char, control_char;
+static uint16_t battery_service, battery_char;
+static uint8_t battery_level;
+static uint32_t battery_at, link_check_at;
+static bool store_database;
 static uint16_t connection=NO_CONNECTION;
 static bool advertising_needed, security_needed, suspended, ready;
 static bool restore_subscriptions, rebond_needed;
@@ -50,7 +56,8 @@ static void reset_session(void) {
 }
 static void user_event(void *payload) {
     tHCI_UserEvtRxParam *rx=payload;
-    hci_event_pckt *event=(hci_event_pckt*)((hci_uart_pckt*)rx->pckt)->data;
+    /* TL_EvtPacket_t starts with queue links, not an HCI UART header. */
+    hci_event_pckt *event=(hci_event_pckt*)ew_ble_transport_event(rx->pckt);
     rx->status=HCI_TL_UserEventFlow_Enable;
     if (event->evt==HCI_DISCONNECTION_COMPLETE_EVT_CODE) {
         hci_disconnection_complete_event_rp0 *e=(void*)event->data;
@@ -67,12 +74,13 @@ static void user_event(void *payload) {
         }
     } else if (event->evt==HCI_LE_META_EVT_CODE) {
         evt_le_meta_event *meta=(void*)event->data;
-        if (meta->subevent==HCI_LE_CONNECTION_COMPLETE_SUBEVT_CODE) {
+        if (meta->subevent==HCI_LE_CONNECTION_COMPLETE_SUBEVT_CODE ||
+            meta->subevent==HCI_LE_ENHANCED_CONNECTION_COMPLETE_SUBEVT_CODE) {
             hci_le_connection_complete_event_rp0 *e=(void*)meta->data;
             if (!e->Status) {
                 reset_session(); connection=e->Connection_Handle;
                 ew_state.ble_state=3; advertising_needed=false;
-                security_needed=true; security_at=HAL_GetTick()+1000;
+                security_needed=true; security_at=HAL_GetTick()+1000; link_check_at=0;
             } else { ew_state.ble_error=e->Status; advertising_needed=true; }
         }
     } else if (event->evt==HCI_VENDOR_SPECIFIC_DEBUG_EVT_CODE) {
@@ -85,6 +93,7 @@ static void user_event(void *payload) {
                 if (e->Attr_Data[0]&1) ew_state.ble_subscribed|=mask;
                 else ew_state.ble_subscribed&=(uint8_t)~mask;
                 if (mask==2) ew_hid_motion_reset(&motion);
+                if (mask) store_database=true;
             }
             if (e->Attr_Handle==control_char+1 && e->Attr_Data_Length==1) {
                 if (e->Attr_Data[0]<=1) suspended=e->Attr_Data[0]==0;
@@ -93,6 +102,7 @@ static void user_event(void *payload) {
         } else if (vendor->ecode==ACI_GAP_PAIRING_COMPLETE_VSEVT_CODE) {
             aci_gap_pairing_complete_event_rp0 *e=(void*)vendor->data;
             if (e->Status) ew_state.ble_error=e->Status;
+            link_check_at=0; /* Query actual link security, including bonded reconnects. */
         } else if (vendor->ecode==ACI_GAP_BOND_LOST_VSEVT_CODE) {
             aci_gap_bond_lost_event_rp0 *e=(void*)vendor->data;
             if (e->Connection_Handle==connection) rebond_needed=true;
@@ -117,26 +127,30 @@ static uint8_t report_reference(uint16_t handle, uint8_t id) {
 }
 static void services_init(void) {
     uint16_t map, info, service, characteristic;
+    uint16_t map_size; const uint8_t *report_map=ew_hid_descriptor(ew_mode_mouse(),&map_size);
     uint8_t information[4]={0x11,0x01,0x00,0x02}; /* HID 1.11, normally connectable */
     CHECK(add_service(0x1812,20,&hid_service));
     CHECK(add_char(hid_service,0x2A4A,4,CHAR_PROP_READ,ATTR_PERMISSION_ENCRY_READ,&info));
     CHECK(aci_gatt_update_char_value(hid_service,info,0,4,information));
-    CHECK(add_char(hid_service,0x2A4B,ew_hid_report_map_size,CHAR_PROP_READ,ATTR_PERMISSION_ENCRY_READ,&map));
-    CHECK(aci_gatt_update_char_value(hid_service,map,0,(uint8_t)ew_hid_report_map_size,ew_hid_report_map));
+    CHECK(add_char(hid_service,0x2A4B,map_size,CHAR_PROP_READ,ATTR_PERMISSION_ENCRY_READ,&map));
+    CHECK(aci_gatt_update_char_value(hid_service,map,0,(uint8_t)map_size,report_map));
     CHECK(add_char(hid_service,0x2A4C,1,CHAR_PROP_WRITE_WITHOUT_RESP,ATTR_PERMISSION_ENCRY_WRITE,&control_char));
     CHECK(add_char(hid_service,0x2A4D,EW_GAMEPAD_SIZE,CHAR_PROP_READ|CHAR_PROP_NOTIFY,ATTR_PERMISSION_ENCRY_READ,&gamepad_char));
     CHECK(report_reference(gamepad_char,1));
-    CHECK(add_char(hid_service,0x2A4D,EW_MOUSE_SIZE,CHAR_PROP_READ|CHAR_PROP_NOTIFY,ATTR_PERMISSION_ENCRY_READ,&mouse_char));
-    CHECK(report_reference(mouse_char,2));
-    /* HOGP Battery Service. No voltage-to-percentage model yet: 0 = uncharged. */
-    CHECK(add_service(0x180F,4,&service));
-    CHECK(add_char(service,0x2A19,1,CHAR_PROP_READ,ATTR_PERMISSION_ENCRY_READ,&characteristic));
-    uint8_t battery=0;
-    CHECK(aci_gatt_update_char_value(service,characteristic,0,1,&battery));
+    if (ew_mode_mouse()) {
+        CHECK(add_char(hid_service,0x2A4D,EW_MOUSE_SIZE,CHAR_PROP_READ|CHAR_PROP_NOTIFY,ATTR_PERMISSION_ENCRY_READ,&mouse_char));
+        CHECK(report_reference(mouse_char,2));
+    }
+    uint8_t initial[EW_GAMEPAD_SIZE]; ew_hid_gamepad(&ew_state,initial);
+    CHECK(aci_gatt_update_char_value(hid_service,gamepad_char,0,EW_GAMEPAD_SIZE,initial));
+    CHECK(add_service(0x180F,4,&battery_service));
+    CHECK(add_char(battery_service,0x2A19,1,CHAR_PROP_READ|CHAR_PROP_NOTIFY,ATTR_PERMISSION_ENCRY_READ,&battery_char));
+    battery_level=ew_battery_percent(ew_state.battery_mv);
+    CHECK(aci_gatt_update_char_value(battery_service,battery_char,0,1,&battery_level));
     CHECK(add_service(0x180A,6,&service));
     CHECK(add_char(service,0x2A50,7,CHAR_PROP_READ,ATTR_PERMISSION_NONE,&characteristic));
     /* Same development USB identity as CDC; replace with assigned IDs for production. */
-    const uint8_t pnp[7]={2,0xFE,0xCA,0x11,0x40,0x00,0x01};
+    const uint8_t pnp[7]={2,0xFE,0xCA,ew_mode_mouse() ? 0x12 : 0x13,0x40,0x00,0x02};
     CHECK(aci_gatt_update_char_value(service,characteristic,0,sizeof(pnp),pnp));
 }
 void APP_BLE_Init(void) {
@@ -159,10 +173,21 @@ void APP_BLE_Init(void) {
     CHECK(SHCI_C2_BLE_Init(&config));
     ew_state.ble_stage=2;
     CHECK(hci_reset());
+    const uint8_t events[8]={0x90,0x80,0,0,0,0x80,0,0x20};
+    CHECK(hci_set_event_mask(events));
     uint32_t udn=LL_FLASH_GetUDN(), company=LL_FLASH_GetSTCompanyID();
     uint8_t address[6]={(uint8_t)udn,(uint8_t)(udn>>8),(uint8_t)LL_FLASH_GetDeviceID(),
         (uint8_t)company,(uint8_t)(company>>8),(uint8_t)(company>>16)};
     CHECK(aci_hal_write_config_data(CONFIG_DATA_PUBLIC_ADDRESS_OFFSET,6,address));
+    if (!ew_mode_mouse()) {
+        /* Separate Windows GATT/HID cache identity for the gamepad-only layout. */
+        address[0]^=0x80; address[5]|=0xC0;
+        /* The CPU2 full stack owns GAP: the raw HCI address command returns
+         * Unknown HCI Command (0x01). Use its host-stack configuration API,
+         * as in CubeWB's static-random-address examples. */
+        CHECK(aci_hal_write_config_data(CONFIG_DATA_RANDOM_ADDRESS_OFFSET,
+            CONFIG_DATA_RANDOM_ADDRESS_LEN,address));
+    }
     CHECK(aci_hal_set_tx_power_level(1,CFG_TX_POWER));
     CHECK(aci_gatt_init());
     uint16_t gap,name,appearance;
@@ -174,7 +199,8 @@ void APP_BLE_Init(void) {
     const uint8_t preferred[8]={12,0,24,0,0,0,0xF4,0x01}; /* 15..30 ms, 5 s */
     CHECK(aci_gatt_update_char_value(gap,appearance+2,0,8,preferred));
     CHECK(aci_gap_set_io_capability(3)); /* NoInputNoOutput / Just Works */
-    CHECK(aci_gap_set_authentication_requirement(1,0,1,0,16,16,0,0,0));
+    CHECK(aci_gap_set_authentication_requirement(1,0,1,0,16,16,0,0,
+        ew_mode_mouse() ? GAP_PUBLIC_ADDR : GAP_STATIC_RANDOM_ADDR));
     ew_state.ble_stage=4;
     services_init();
     if (ew_state.ble_state==4) return;
@@ -187,18 +213,35 @@ static void advertise(void) {
     const uint8_t scan_response[31]={0};
     _Static_assert(sizeof(name)+sizeof(services)+2+6<=31,"Legacy advertising exceeds 31 bytes");
     CHECK(hci_le_set_scan_response_data(0,scan_response));
-    CHECK(aci_gap_set_discoverable(ADV_IND,0x80,0xA0,GAP_PUBLIC_ADDR,NO_WHITE_LIST_USE,
+    CHECK(aci_gap_set_discoverable(ADV_IND,0x80,0xA0,ew_mode_mouse() ? GAP_PUBLIC_ADDR : GAP_STATIC_RANDOM_ADDR,NO_WHITE_LIST_USE,
         sizeof(name),name,sizeof(services),services,0,0));
     advertising_needed=false; ew_state.ble_state=2; ew_state.ble_error=0;
 }
 void ew_ble_task(void) {
+    if (!ew_mode_ble()) return;
     uint32_t now=HAL_GetTick();
     if (!ready) {
         if (!ew_state.ble_state && now>5000) ew_state.ble_state=5;
         return;
     }
     if (advertising_needed && ew_state.ble_state!=4) advertise();
+    if (ew_due(now,battery_at)) {
+        battery_at=now+1000;
+        uint8_t value=ew_battery_percent(ew_state.battery_mv);
+        if (ew_state.adc_valid && value!=battery_level &&
+            !aci_gatt_update_char_value(battery_service,battery_char,0,1,&value)) battery_level=value;
+    }
+    if (store_database) { store_database=false; (void)aci_gatt_store_db(); }
     if (connection==NO_CONNECTION) return;
+    if (ew_due(now,link_check_at)) {
+        link_check_at=now+1000;
+        uint8_t mode=0,level=0;
+        uint8_t result=aci_gap_get_security_level(connection,&mode,&level);
+        if (!result) {
+            ew_state.ble_encrypted=mode==1 && level>=2;
+            restore_subscriptions=ew_state.ble_encrypted!=0;
+        } else ew_state.ble_error=result;
+    }
     if (rebond_needed) {
         rebond_needed=false;
         uint8_t result=aci_gap_allow_rebond(connection);
@@ -215,24 +258,30 @@ void ew_ble_task(void) {
     if (restore_subscriptions) {
         restore_subscriptions=false;
         /* The stack may restore bonded CCCDs without an attribute-write event. */
-        for (unsigned i=0;i<2;++i) {
+        for (unsigned i=0;i<(ew_mode_mouse() ? 2u : 1u);++i) {
             uint8_t value[2]={0}; uint16_t length=0, returned=0;
             uint8_t result=aci_gatt_read_handle_value((i ? mouse_char : gamepad_char)+2,0,2,&length,&returned,value);
-            if (!result && returned==2 && (value[0]&1)) ew_state.ble_subscribed|=(uint8_t)(1U<<i);
+            if (!result && returned==2) {
+                if (value[0]&1) ew_state.ble_subscribed|=(uint8_t)(1U<<i);
+                else ew_state.ble_subscribed&=(uint8_t)~(1U<<i);
+            }
         }
     }
-    if (ew_state.ble_subscribed&2) ew_hid_motion_update(&motion,&ew_state);
+    ew_state_t input=ew_state; input.buttons=ew_mode_buttons(input.buttons);
+    if (ew_state.ble_subscribed&(ew_mode_mouse() ? 2 : 1)) ew_hid_motion_update(&motion,&input);
     else ew_hid_motion_reset(&motion);
     if (!ew_due(now,next_report)) return;
     next_report=now+10;
     uint8_t report[EW_GAMEPAD_SIZE];
-    ew_hid_gamepad(&ew_state,report);
+    if (ew_mode_mouse()) ew_hid_gamepad(&input,report);
+    else ew_hid_gamepad_stick(&motion,&input,now,report);
     if ((ew_state.ble_subscribed&1) && (memcmp(report,last_gamepad,EW_GAMEPAD_SIZE) || (uint32_t)(now-gamepad_at)>=100)) {
         uint8_t result=aci_gatt_update_char_value(hid_service,gamepad_char,0,EW_GAMEPAD_SIZE,report);
         if (!result) { memcpy(last_gamepad,report,EW_GAMEPAD_SIZE); gamepad_at=now; ++ew_state.ble_reports; }
         else ew_state.ble_error=result;
     }
-    ew_hid_mouse(&motion,&ew_state,report);
+    if (!ew_mode_mouse()) return;
+    ew_hid_mouse(&motion,&input,report);
     if ((ew_state.ble_subscribed&2) && (report[0]!=last_mouse_buttons || report[1] || report[2] || report[3] || report[4] || report[5])) {
         uint8_t result=aci_gatt_update_char_value(hid_service,mouse_char,0,EW_MOUSE_SIZE,report);
         if (!result) { ew_hid_mouse_sent(&motion,report); last_mouse_buttons=report[0]; ++ew_state.ble_reports; }

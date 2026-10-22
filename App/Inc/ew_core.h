@@ -14,6 +14,7 @@ uint16_t ew_buttons_update(ew_buttons_t *buttons, uint16_t raw, uint32_t now);
 bool ew_matrix_ghost(uint16_t raw);
 
 uint16_t ew_battery_mv(uint16_t raw, uint16_t vdda_mv);
+uint8_t ew_battery_percent(uint16_t mv);
 
 #define EW_LED_WORDS (1 + 8*24 + 256)
 void ew_rainbow(uint8_t phase, uint32_t words[EW_LED_WORDS]);

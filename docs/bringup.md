@@ -65,6 +65,16 @@ BLE HID bring-up is now implemented; follow the additional acceptance checks
 in `ble.md` for pairing, input reports, reconnect and RF range.
 
 Known scope exclusions: OLED, IR commands, persistent calibration,
-CDC firmware upload, battery percentage estimation and full USB low-power
+CDC firmware upload and full USB low-power
 certification. The diagnostic loop stays awake during suspend; it stops motors
 and charging but is not a production USB suspend-current implementation.
+
+## Detailing hardware status reported 2026-10-22
+
+The user reports assembly acceptance of all matrix buttons, IMU/temperature,
+strain input, scrollwheel, analog/battery readings, optical trackball motion,
+eight LEDs, battery charging/status and both haptic motors/status. These are
+user observations. BLE previously paired as a gamepad but delivered no inputs
+and reported a fixed 0% battery. The prototype changes address those firmware
+paths; complete the per-mode acceptance checklist in modes.md. Existing physical
+acceptance does not establish the new HID transport behavior.

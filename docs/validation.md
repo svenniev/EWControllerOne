@@ -218,3 +218,149 @@ awaits alignment. The user previously confirmed LED animation after a cold boot.
 
 Logs: build/ble-hid-clock-wait-flash.log, build/ble-hid-telemetry.ndjson and
 build/ble-advertising.json (ignored local artifacts).
+
+## Prototype detailing - 2026-10-22
+
+Implemented the five boot-selected modes from local specification
+002_detailing.md. The user confirmed centring trackball behavior, existing
+mouse-button mappings, IMU/strain/haptics remaining diagnostic, BOOT0 released,
+and permission to pair/re-pair on this PC. BLE modes retain CDC monitoring;
+Y disables BLE, and B/X enumerate only USB HID. See modes.md for complete
+input mapping, identities, battery estimation and acceptance checklist.
+
+Found the original BLE input defect: user_event cast the TL_EvtPacket_t base
+(queue-link header) to an HCI UART packet. ST's callback delivers the full
+transport packet, so decoding must start at evtserial.evt. Fixed this with a
+small accessor and a regression test against the actual vendor TL declarations.
+The host stack could pair independently, explaining successful pairing without
+application reports. Runtime confirmation of this correction is still pending.
+
+Final local validation passed: Debug 101040-byte BIN, Release 54574-byte BIN,
+seven Python configuration tests and eight CTest suites. Tests cover the existing
+sensor/motor/protocol behavior, mode selection and release suppression, battery
+curve, both HID layouts, all hat directions, centring and timer wrap, optical
+overflow/retry, USB report scheduling/backpressure/disconnect/suspend/GET_REPORT,
+the actual ST response-wait implementation and BLE transport packet layout.
+Image checks validate strong vectors, CPU1 bounds, TinyUSB ownership, linked
+HID descriptor sizes, USB endpoint topology and the SystemInit vector build flag.
+Application builds retain -Wall -Wextra -Werror. git diff --check passed.
+
+Final Release SHA-256 (flashed and read-back verified):
+`df447fb3393b5369a41ffdd132178e5d57a35839ed8d57c6347765c3ffcece43`.
+
+An earlier 54430-byte candidate, SHA-256
+`96fa8553a557acef370657b12929c416ca74929ab78bde01709602fcbf335889`,
+was programmed at 0x08000000 on USB1 serial 208D307C3831 (sectors 0..13).
+CubeProgrammer reported Download verified successfully and Start operation
+achieved successfully. After the DFU jump, neither USB CDC nor a named BLE
+advertisement appeared. There is no connected ST-LINK. Windows' cached BLE
+device entries do not demonstrate a live connection. No pairing was changed.
+
+Source review then found startup relied on boot-selected vectors, with no
+explicit flash VTOR after a ROM jump. The final build enables the generated
+SystemInit vector relocation on the STM32_Drivers target and restores CPU1
+interrupt ownership before HAL starts. This is a concrete DFU-handoff defect;
+the exact on-target stop location cannot be established without a debugger.
+The final build also contains the BLE packet-offset correction found after
+the first candidate was uploaded. It must replace that candidate.
+
+After the user returned the board to DFU, the final image above was programmed
+on USB1 serial 208D307C3831 at 0x08000000 (sectors 0..13). CubeProgrammer reported
+Download verified successfully, then Start operation achieved successfully.
+Unlike the earlier candidate, this image immediately enumerated TinyUSB CDC
+on COM6. INFO returned firmware 1.2.0 and 64 MHz SYSCLK; PING passed. The mode
+was ble_combo. Initial telemetry reported valid ADC, IMU, PAW and scroll data,
+led_ok=1, no sensor errors, no dropped reports, and both motors off.
+A second CDC session passed PING and collected 902 reports over 45.05 seconds.
+ADC/IMU/PAW/scroll validity and LED DMA status remained good throughout; sensor
+error counters and dropped reports remained zero, with motors [0,0]. Uptime
+advanced without a reset. COM6 was closed after testing; no motor commands
+were sent.
+
+BLE remained at state 5 (CPU2 unavailable), stage 0, error 0; APP_BLE_Init had
+not been reached. An eight-second scan and a separate twenty-second scan found
+no controller advertisement; the latter saw six other BLE devices. This does
+not establish the exact radio failure. A ROM DFU jump is not a cold reset, and
+the ST HW_IPCC_Enable implementation documents that setting C2BOOT again cannot
+restart an already-started CPU2 without the bootloader reinitialization protocol.
+A cold normal boot is the next diagnostic step. No remote reset/DFU command or
+connected ST-LINK is available, and the user is away. No pairing was changed.
+
+Battery telemetry currently reads approximately 0.44 V and maps to 0%; this
+does not validate the charged-battery percentage path. Compare the battery
+connection and voltage with a meter before accepting that path.
+
+Remaining hardware work: cold boot with BOOT0 released, confirm BLE ready and
+advertising, re-pair the changed HID descriptor, read the Battery Service and
+verify Windows receives reports. Physical B/X/Y/A selection and input acceptance
+also remain unchecked; host tests alone cannot establish them.
+
+Ignored local artifacts: build/detailing-flash.log, build/detailing-start.log,
+and build/detailing-first-verified.bin (the earlier flashed candidate).
+Final-image evidence: build/detailing-final-flash.log,
+build/detailing-final-start.log, build/detailing-final-telemetry.ndjson,
+build/detailing-final-advertising.json and build/detailing-final-soak*.json
+(plus the raw soak NDJSON).
+
+## HID follow-up and A-mode correction - 2026-10-22
+
+The user confirmed a cold boot restored BLE but initially saw the old
+"4 axis 16 button" gamepad without working inputs or a mouse. Before changing
+firmware, USB telemetry confirmed 1.2.0 connected and encrypted, stage 5/error 0,
+but with no input subscriptions. Windows still enumerated the obsolete
+CAFE:4011/revision 0100 Bluetooth identity. Removed that specific pairing using
+WinRT and re-paired the live device with fresh service discovery. Windows then
+enumerated CAFE:4012/revision 0200, a game controller and a mouse; both report
+subscriptions became active. Native HID reads received 19-byte gamepad reports
+with changing analog values and a B press. The user confirmed BLE inputs work.
+This was Windows descriptor caching, not a remaining combo report-path failure.
+
+On the same 1.2.0 image, guided hold-button/reset/release tests confirmed B
+enumerates CAFE:4012 USB gamepad plus mouse, and X enumerates only CAFE:4013 USB
+gamepad. Native Windows HID reads succeeded in both. The user confirmed X's
+trackball right-stick movement and return to centre. Y diagnostics had already
+been confirmed by the user and by reading its mode/INFO/telemetry on COM6.
+
+A correctly selected ble_gamepad, but telemetry showed stage 2/error 0x01 and
+no advertising. Its extra hci_le_set_random_address command is unsupported by
+the installed CPU2 full stack. Version 1.2.1 uses the host-stack
+aci_hal_write_config_data API at CONFIG_DATA_RANDOM_ADDRESS_OFFSET, following
+ST's installed v1.24.0 BLE_CableReplacement example. No other firmware behavior
+or descriptor layout changed; INFO was bumped to 1.2.1.
+
+Debug 100872-byte and Release 54498-byte images passed both image validators;
+all seven Python configuration tests and eight CTest suites passed. Release
+SHA-256: `7e1be2d0aa2d66c1208dde229b18e2aabdc75621bd5a5a10a113686391f6dc45`.
+Programmed 1.2.1 at 0x08000000 on USB1 serial 208D307C3831, sectors 0..13;
+CubeProgrammer reported Download verified successfully. CPU2 firmware was not
+reinstalled. The board was left in DFU for the user's normal A-held reset.
+
+After that reset, INFO confirmed 1.2.1; A reached advertising stage 5/error 0
+at static-random address C0:80:E1:27:58:33. Initial pairing attempts failed while
+the combo profile's Windows bond remained. Removing that bond allowed A to
+pair successfully. Windows enumerated CAFE:4013/revision 0200 as a gamepad,
+with no mouse collection. Native HID reads received five live 19-byte gamepad
+reports. Telemetry confirmed mode ble_gamepad, connected/encrypted, subscription
+mask 1, and report count increasing from 3523 to 3668 over 1.45 seconds. A retained
+last-error 0x64 (insufficient resources) was observed while reports continued;
+the report path already retries without consuming unsent mouse motion. Battery
+Service read 0%, consistent with the approximately 0.44 V ADC measurement.
+
+The validated switching workflow removes the previous BLE profile's pairing
+before pairing the other. Simultaneous saved Windows bonds for both identities
+are not established; modes.md now records this limitation instead of promising
+one-time pairing of both profiles. USB modes do not need this workaround.
+
+The user confirmed A controls and trackball-to-stick operation, then reset with
+no selector held. Removed the A Windows bond and restored combo pairing.
+Final INFO returned 1.2.1; Windows again enumerated both the game controller and
+mouse, and native HID reads delivered live gamepad reports. Final telemetry
+showed ble_combo, state 3/stage 5, encrypted, subscriptions 3, report count
+1106..1205 over one second, valid sensors/LED DMA and no dropped CDC reports.
+The last-status field retained 0x0C (command disallowed) from connection setup;
+it is a historical status, not a current connection-state flag. Both motors
+remained off. COM6 was closed after validation. The board is left paired in
+normal BLE gamepad-and-mouse mode.
+
+Local ignored evidence: build/hid-refine-*.ndjson, build/hid-refine-*.json,
+build/hid-refine-121-flash.log. No motor commands were issued.

@@ -36,6 +36,7 @@
 /* Private includes -----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "ew_ble.h"
+#include "ew_mode.h"
 /* Keep sensor sampling, motor deadlines and USB alive during CPU2 commands. */
 #define UTIL_SEQ_WaitEvt(event) ew_ble_wait_evt(event)
 /* USER CODE END Includes */
@@ -119,7 +120,7 @@ void MX_APPE_Init(void)
   HW_TS_Init(hw_ts_InitMode_Full, &hrtc); /**< Initialize the TimerServer */
 
 /* USER CODE BEGIN APPE_Init_1 */
-
+  if (!ew_mode_ble()) return;
 /* USER CODE END APPE_Init_1 */
   appe_Tl_Init();	/* Initialize all transport layers */
 
@@ -547,7 +548,7 @@ void HAL_Delay(uint32_t Delay)
 void MX_APPE_Process(void)
 {
   /* USER CODE BEGIN MX_APPE_Process_1 */
-
+  if (!ew_mode_ble()) return;
   /* USER CODE END MX_APPE_Process_1 */
   UTIL_SEQ_Run(UTIL_SEQ_DEFAULT);
   /* USER CODE BEGIN MX_APPE_Process_2 */

@@ -1,7 +1,7 @@
 # Hardware contract and bring-up decisions
 
 The source hardware notes are local `docs/specs/AGENTS.md`. This document keeps
-the operational mapping under version control. Firmware version: 1.1.0, protocol 1.
+the operational mapping under version control. Firmware version: 1.2.1, protocol 1.
 
 ## MCU and clocks
 
@@ -15,13 +15,14 @@ OTP HSE tuning are retained; neither establishes correct PCB crystal loading.
 BLE startup/processing is enabled for the gamepad/mouse HID bring-up described
 in `ble.md`. IPCC/RTC use the generated configuration. No low-power STOP loop
 is entered. HSE pre-configuration still reads factory OTP when present.
-USB remains CDC; USB HID is later product work.
+Boot mode selects BLE HID, USB HID or CDC diagnostics; see `modes.md`.
+Both USB HID and CDC use the same TinyUSB owner and shared CLK48 semaphore.
 
 ## Pin map
 
 | Function | Pins / configuration |
 | --- | --- |
-| USB CDC | PA11 DM, PA12 DP, TinyUSB STM32 FSDEV, USB_HP + USB_LP interrupts |
+| USB HID / CDC | PA11 DM, PA12 DP, TinyUSB STM32 FSDEV, USB_HP + USB_LP interrupts |
 | Shared I2C1 | PB8 SCL, PB9 SDA, CubeMX 400 kHz timing `0x00C12166`; external pull-ups required |
 | Matrix rows | PA6, PA7, PA8, PA9; active low open drain; other rows released |
 | Matrix columns | PC4, PC5, PB2, PB10; internal pull-ups |

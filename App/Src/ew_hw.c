@@ -3,6 +3,7 @@
 #include "tusb.h"
 #include "ew_sensors.h"
 #include "ew_board_config.h"
+#include "ew_mode.h"
 #if EW_ENABLE_PAW3205
 #include "ew_paw.h"
 static ew_paw_t paw;
@@ -217,4 +218,11 @@ void ew_hw_task(uint32_t now) {
     ew_paw_task(&paw, &ew_state, now, paw_read, paw_resync);
 #endif
     haptic_task(HAL_GetTick()); /* re-check deadlines after bounded bus operations */
+}
+uint16_t ew_hw_boot_buttons(bool *ghost) {
+    /* Scan and debounce before enumerating any USB/BLE profile. No sensor I/O. */
+    uint32_t start=HAL_GetTick();
+    while ((uint32_t)(HAL_GetTick()-start)<80) matrix_task(HAL_GetTick());
+    *ghost=ew_state.matrix_ghost;
+    return ew_state.buttons;
 }

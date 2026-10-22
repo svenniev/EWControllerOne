@@ -136,7 +136,7 @@ within v1; unknown protocol versions must disable actuation.
 | `strain_zero` | int32 tare ADC count |
 | `strain_scale_un` | int32 signed micro-newtons per ADC count |
 | `strain_mn` | int32 force mN, integer truncation toward zero; 0 before calibration |
-| `paw_enabled` | 0/1, compile-time optical driver enable; currently 0 for the unsoldered first PCB |
+| `paw_enabled` | 0/1, compile-time optical driver enable; currently 1 for the assembled PCB |
 | `paw_valid` | 0/1, PAW ID verified for the latest read sequence; 0 while disabled |
 | `paw_id` | Two uint8 IDs, expected `[48, 208..223]` |
 | `paw_motion_n` | Raw PB0 active-low motion signal |
@@ -171,3 +171,12 @@ and spans smaller than eight counts. Calibration works with increasing or
 decreasing raw counts. Display both raw and force so noise/rail problems remain
 visible. All calibration is lost at reset; the host may save a record but v1
 has no command to restore arbitrary coefficients.
+
+## Prototype modes (firmware 1.2.0)
+
+Hold Y at reset for the original diagnostic mode. BLE modes also expose the
+same CDC transport; B/X USB HID modes do not expose CDC. Existing commands,
+units, fields and protocol version remain unchanged. INFO reports firmware
+1.2.1. Additional report fields are `mode` (ble_combo, ble_gamepad, usb_combo,
+usb_gamepad, diagnostic) and `battery_percent` (0..100 voltage estimate; valid
+only with adc_valid). BLE status fields remain as documented in ble.md.

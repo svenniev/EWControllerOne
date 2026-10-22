@@ -15,6 +15,7 @@ add_library(ew_tinyusb OBJECT
     ${tinyusb_SOURCE_DIR}/src/device/usbd.c
     ${tinyusb_SOURCE_DIR}/src/device/usbd_control.c
     ${tinyusb_SOURCE_DIR}/src/class/cdc/cdc_device.c
+    ${tinyusb_SOURCE_DIR}/src/class/hid/hid_device.c
     ${tinyusb_SOURCE_DIR}/src/portable/st/stm32_fsdev/dcd_stm32_fsdev.c)
 target_include_directories(ew_tinyusb PUBLIC ${tinyusb_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/App/Inc)
 target_link_libraries(ew_tinyusb PUBLIC stm32cubemx)

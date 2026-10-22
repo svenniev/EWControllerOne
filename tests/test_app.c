@@ -1,4 +1,5 @@
 #include "ew_app.h"
+#include "ew_mode.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -17,6 +18,8 @@ bool tud_suspended(void) { return suspended; }
 bool tud_mounted(void) { return active; }
 void ew_usb_init(void) {}
 void ew_hw_init(void) {}
+uint16_t ew_hw_boot_buttons(bool *ghost) { *ghost=false; return EW_BUTTON_Y; }
+void ew_usb_task(void) {}
 void ew_hw_task(uint32_t time) { (void)time; ++hw_ticks; }
 bool ew_haptic_run(unsigned side, uint32_t duration) { ++runs; last_side=side; last_duration=duration; return duration>=1 && duration<=2000; }
 void ew_haptic_stop(void) { ++stops; }
