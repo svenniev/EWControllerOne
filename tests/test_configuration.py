@@ -71,10 +71,10 @@ class RegenerationTests(unittest.TestCase):
         main = (ROOT / 'Core/Src/main.c').read_text()
         timer = main[main.index('static void MX_TIM1_Init(void)\n{'):main.index('static void MX_TIM2_Init(void)\n{')]
         self.assertIn('htim1.Init.Period = 3199', timer)
-        self.assertIn('sConfigOC.OCNPolarity = TIM_OCNPOLARITY_LOW', timer)
+        self.assertIn('sConfigOC.OCNPolarity = TIM_OCNPOLARITY_HIGH', timer)
         ioc = (ROOT / 'CubeMX.ioc').read_text()
-        for setting in ['TIM1.Period=3199', 'TIM1.OCNPolarity_1=TIM_OCNPOLARITY_LOW',
-                        'TIM1.OCNPolarity_2=TIM_OCNPOLARITY_LOW', 'PB5.PinState=GPIO_PIN_SET',
+        for setting in ['TIM1.Period=3199', 'TIM1.OCNPolarity_1=TIM_OCNPOLARITY_HIGH',
+                        'TIM1.OCNPolarity_2=TIM_OCNPOLARITY_HIGH', 'PB5.PinState=GPIO_PIN_SET',
                         'RCC.PLLSource=RCC_PLLSOURCE_HSE', 'RCC.PLLM=RCC_PLLM_DIV8']:
             self.assertIn(setting, ioc)
 

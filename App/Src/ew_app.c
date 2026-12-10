@@ -27,14 +27,17 @@ static void command(char *line) {
     if (p || count < 2 || !ew_u32(words[0], &id)) { reply(0, "syntax"); return; }
     if (!strcmp(words[1], "PING") && count == 2) { reply(id, NULL); }
     else if (!strcmp(words[1], "INFO") && count == 2) {
-        tx_len = (size_t)snprintf(tx, sizeof(tx), "{\"type\":\"info\",\"v\":1,\"id\":%lu,\"ok\":true,\"firmware\":\"1.2.1\",\"board\":\"EWControllerOne\",\"report_ms\":%lu,\"sysclk_hz\":%lu,\"calibration_persistent\":false}\n",
+        tx_len = (size_t)snprintf(tx, sizeof(tx), "{\"type\":\"info\",\"v\":1,\"id\":%lu,\"ok\":true,\"firmware\":\"1.3.2\",\"board\":\"EWControllerOne\",\"report_ms\":%lu,\"sysclk_hz\":%lu,\"calibration_persistent\":false}\n",
             (unsigned long)id, (unsigned long)report_ms, (unsigned long)SystemCoreClock); tx_sent = 0;
     } else if (!strcmp(words[1], "REPORT") && count == 3 && ew_u32(words[2], &value)
                && (value == 0 || (value >= 20 && value <= 1000))) {
         report_ms = value; report_at = HAL_GetTick() + value; reply(id, NULL);
-    } else if (!strcmp(words[1], "HAPTIC") && count == 4 && ew_u32(words[3], &value)
+    } else if (!strcmp(words[1], "HAPTIC") && (count == 4 || count == 5) && ew_u32(words[3], &value)
                && (!strcmp(words[2], "L") || !strcmp(words[2], "R"))) {
-        reply(id, ew_haptic_run(words[2][0] == 'R', value) ? NULL : "motor_unavailable_or_range");
+        uint32_t duty=10;
+        bool ok=count==4 ? ew_haptic_run(words[2][0]=='R',value) :
+            ew_u32(words[4],&duty) && ew_haptic_run_duty(words[2][0]=='R',value,duty);
+        reply(id, ok ? NULL : "motor_unavailable_or_range");
     } else if (!strcmp(words[1], "STOP") && count == 2) {
         ew_haptic_stop(); reply(id, NULL);
     } else if (!strcmp(words[1], "STRAIN") && count == 3 && !strcmp(words[2], "TARE")) {
@@ -67,6 +70,7 @@ static void report(uint32_t now) {
         "\"led_ok\":%u,"
         "\"analog\":[%u,%u,%u,%u],"
         "\"haptic\":[%u,%u],"
+        "\"haptic_ccr\":[%u,%u],\"haptic_pins\":[%u,%u],"
         "\"fault_n\":%u,"
         "\"scroll_valid\":%u,"
         "\"scroll_angle\":%u,"
@@ -96,7 +100,9 @@ static void report(uint32_t now) {
         (unsigned long)sequence++, (unsigned long)now, (unsigned long)dropped, ew_state.buttons, ew_state.matrix_ghost, ew_state.adc_valid, ew_state.battery_raw, ew_state.battery_mv, ew_state.vdda_mv,
         ew_state.en1, ew_state.en2, ew_state.nce, ew_state.pgood_n, ew_state.chg_n,
         ew_state.imu_valid, ew_state.imu_id, ew_state.imu_address, (unsigned long)ew_state.imu_errors, ew_state.int1, ew_state.int2,
-        ew_state.accel[0], ew_state.accel[1], ew_state.accel[2], ew_state.gyro[0], ew_state.gyro[1], ew_state.gyro[2], ew_state.temperature, ew_state.led_ok, ew_state.adc[0], ew_state.adc[1], ew_state.adc[2], ew_state.adc[3], ew_state.motor_left, ew_state.motor_right, ew_state.fault_n, ew_state.scroll_valid, ew_state.scroll_angle, ew_state.scroll_push_n, ew_state.scroll_pressed, (unsigned long)ew_state.scroll_errors,
+        ew_state.accel[0], ew_state.accel[1], ew_state.accel[2], ew_state.gyro[0], ew_state.gyro[1], ew_state.gyro[2], ew_state.temperature, ew_state.led_ok, ew_state.adc[0], ew_state.adc[1], ew_state.adc[2], ew_state.adc[3], ew_state.motor_left, ew_state.motor_right,
+        ew_state.motor_ccr_left, ew_state.motor_ccr_right, ew_state.motor_pin_left, ew_state.motor_pin_right,
+        ew_state.fault_n, ew_state.scroll_valid, ew_state.scroll_angle, ew_state.scroll_push_n, ew_state.scroll_pressed, (unsigned long)ew_state.scroll_errors,
         ew_state.strain_raw, ew_state.strain_ready, ew_state.strain_tared, ew_state.strain_calibrated,
         (long)ew_state.strain_zero, (long)ew_state.strain_scale, (long)ew_state.strain_mn,
         EW_ENABLE_PAW3205, ew_state.paw_valid, ew_state.paw_id1, ew_state.paw_id2, ew_state.paw_motion_n, ew_state.paw_status,
@@ -113,7 +119,8 @@ static void session_end(void) {
     tud_cdc_write_clear(); tud_cdc_read_flush();
 }
 void tud_cdc_line_state_cb(uint8_t itf, bool dtr, bool rts) {
-    (void)itf; (void)rts; if (!dtr) session_end();
+    /* Initial enumeration can send DTR=0 without ending any session. */
+    (void)itf; (void)rts; if (!dtr && connected) session_end();
 }
 void tud_umount_cb(void) { session_end(); }
 void tud_suspend_cb(bool remote_wakeup_en) { (void)remote_wakeup_en; session_end(); }

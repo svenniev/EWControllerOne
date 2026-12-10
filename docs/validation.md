@@ -362,5 +362,112 @@ it is a historical status, not a current connection-state flag. Both motors
 remained off. COM6 was closed after validation. The board is left paired in
 normal BLE gamepad-and-mouse mode.
 
+## Prototype adjustments - 2026-12-06 (firmware 1.3.0)
+
+Implemented local specification 003_prototype_adjustments.md. The user confirmed
+that the two physical triggers should swap roles (matrix bits 3/7, not Start at
+bit 6), and that the startup motor test should use 100% duty. For IMU integration,
+the user chose Function-held gyro mouse in normal BLE combo mode instead of a
+separate HID sensor integration. See modes.md for orientation, calibration and
+button details, and protocol.md for the optional HAPTIC duty argument.
+
+Both builds and image checks passed: Debug 102744 bytes; Release 55478 bytes.
+All seven Python configuration tests and eight CTest suites passed. Updated
+coverage exercises physical-axis corrections, conventional button order and
+Select/Start bits, trigger/side-button clicks, gyro bias/enable/invalid-data/time
+gap handling, HID retry/overflow, all eight fixed LED colours, 100% PWM bounds,
+left/right one-shot timing, timer wrap, fault/STOP cancellation, skipped timer
+deadlines and optional-duty command validation. Existing CDC protocol tests pass.
+
+Release SHA-256:
+`0b259f52444b3268f3c8f8f20bbfdf0d3a8a5e668466371f09725ed713fcc291`.
+Programmed at 0x08000000 on USB1 serial 208D307C3831, sectors 0..13, with
+CubeProgrammer read-back verification. CPU2 firmware was unchanged. After the
+user's normal reset, INFO reported 1.3.0 and telemetry showed BLE combo connected,
+encrypted, subscriptions 3, valid ADC/IMU/PAW/scroll data and LED DMA, with zero
+sensor error counts and no dropped CDC reports. Removed/re-paired the old Windows
+bond to load HID revision 0300. Windows enumerated both gamepad and mouse, and
+native HID reads returned live 19-byte gamepad reports.
+
+The user confirmed the fixed LED colours. Neither startup motor visibly spun.
+Two subsequent explicit HAPTIC commands at 100%, 1000 ms, were accepted and
+telemetry recorded [100,0], [0,100], then [0,0], with fault_n=1 throughout. STOP
+also succeeded; the serial connection was closed. The user observed no motor
+spin during these commands either. The inactive fault input and software duty
+telemetry do not prove MCU pin voltage, driver output or motor correctness.
+Electrical motor verification remains open; do not mark the motor test accepted.
+
+Ignored evidence: build/prototype-130-flash.log, prototype-130-first.ndjson,
+prototype-130-haptic.ndjson and prototype-130-hid-reports.json under build/.
+
+The user subsequently confirmed that optical mouse directions now work perfectly
+and Function-held gyro aiming works well. They reported the joystick still had
+the previous direction problem; clarification of the testing surface is pending.
+HID reads show the corrected X/Y fields, while CDC intentionally still exposes
+physical ADC channel order. A further telemetry capture was not attempted after
+COM6 was found occupied by the user's test app; its connection was left alone.
+
+The user clarified that Windows gamepad vertical motion was correct but horizontal
+motion was inverted; the original description had come from a misconfigured
+diagnostic app. Version 1.3.1 therefore also inverts HID joystick X. Final left
+stick mapping is X=4095-raw ADC[1], Y=4095-raw ADC[0]. Raw CDC channel order is
+unchanged. Added haptic_ccr and haptic_pins diagnostic arrays to inspect the timer
+compare values and GPIO pad input readback during motor commands.
+
+1.3.1 passed Debug (102932 bytes), Release (55606 bytes), all seven configuration
+tests, eight CTest suites and both image checks. Release SHA-256:
+`3ee12997a346643daf7648ede830b975ecba92d0ee45414b981352d767a5166a`.
+Flashed on the same USB1/serial at 0x08000000; download verified successfully.
+HID descriptor revision remains 0300 because only values/diagnostics changed.
+
+The user confirmed joystick directions correct in Windows after 1.3.1. Motor
+pin readback exposed an existing polarity error: idle duty/CCR [0,0] produced
+pad levels [1,1], left 100% produced [0,1], and right 100% produced [1,0]. This
+contradicted the previous hardware.md assumption about complementary outputs.
+Changed TIM1 OCN polarity to HIGH for both channels in generated main.c and
+CubeMX.ioc, and updated the regeneration check. Only the CHxN outputs are
+enabled in this application; polarity is now based on measured pad behaviour.
+
+Final firmware 1.3.2 passed both image checks/builds (Debug 102932 bytes,
+Release 55606 bytes), seven configuration tests and eight CTest suites.
+Release SHA-256:
+`f7a692adb0d3ea21be513b0773d6de649d8cd2fab44f60c29746bb45bae0f703`.
+Flashed on USB1 serial 208D307C3831 at 0x08000000 with successful read-back
+verification. Normal boot INFO confirmed 1.3.2, BLE state 3, encrypted,
+subscriptions 3. Idle motor CCR and pads were both [0,0]. Explicit one-second
+100% left/right tests verified duty/CCR/pad combinations:
+
+| Duty L/R | CCR L/R | Pad L/R | fault_n |
+| --- | --- | --- | --- |
+| 0/0 | 0/0 | 0/0 | 1 |
+| 100/0 | 3200/0 | 1/0 | 1 |
+| 0/100 | 0/3200 | 0/1 | 1 |
+
+STOP and timeout returned both outputs low; COM6 was closed afterward. The user
+still observed neither motor spinning. The firmware-to-pad behaviour is now
+verified, but physical motor operation remains unaccepted. Next electrical
+checks are driver VM/nSLEEP, wiring/other bridge input levels, bridge outputs
+and actual motor type. nFAULT high alone is insufficient: the
+[DRV8833 datasheet](https://www.ti.com/lit/ds/symlink/drv8833.pdf) lists no fault
+report for VM undervoltage and requires nSLEEP high for operation.
+Final evidence: build/prototype-132-flash.log, prototype-132-startup.ndjson and
+prototype-132-motor-pins.ndjson. No CPU2 firmware change was needed.
+
+## Second prototype upload (2026-12-08)
+
+Second PCB detected as USB1 DFU serial 208F30793831 (STM32WB5x, 1 MiB).
+Revalidated Debug and Release builds/image checks without source changes.
+Uploaded the same Release 1.3.2 image (55606 bytes, SHA-256
+`f7a692adb0d3ea21be513b0773d6de649d8cd2fab44f60c29746bb45bae0f703`)
+at 0x08000000; CubeProgrammer reported successful download verification.
+Evidence: build/prototype2-132-flash.log.
+
+Initial CPU2 device info showed FUS 1.2.0 and no wireless stack. The pinned
+FUS 2.2.0 image was transferred through the FUS upgrade command, but the
+programmer lost USB during the update reset and reported command failure.
+Awaiting physical DFU re-entry to verify FUS version before proceeding with
+BLE stack 1.24.0 installation. Radio setup and normal-boot acceptance on this
+PCB are not yet complete. Evidence: build/prototype2-fus-upgrade.log.
+
 Local ignored evidence: build/hid-refine-*.ndjson, build/hid-refine-*.json,
 build/hid-refine-121-flash.log. No motor commands were issued.

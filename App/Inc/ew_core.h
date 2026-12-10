@@ -17,10 +17,14 @@ uint16_t ew_battery_mv(uint16_t raw, uint16_t vdda_mv);
 uint8_t ew_battery_percent(uint16_t mv);
 
 #define EW_LED_WORDS (1 + 8*24 + 256)
-void ew_rainbow(uint8_t phase, uint32_t words[EW_LED_WORDS]);
+void ew_led_colors(uint32_t words[EW_LED_WORDS]);
 
-typedef struct { uint32_t until[2]; uint8_t duty[2]; } ew_motors_t;
+typedef struct { uint32_t until[2], startup_at; uint8_t duty[2], startup; } ew_motors_t;
 bool ew_motor_run(ew_motors_t *m, unsigned side, uint32_t duration, uint32_t now, bool connected, bool fault);
+bool ew_motor_run_duty(ew_motors_t *m, unsigned side, uint32_t duration, unsigned duty, uint32_t now, bool connected, bool fault);
+void ew_motor_stop(ew_motors_t *m);
+void ew_motor_startup_arm(ew_motors_t *m);
+bool ew_motor_startup_tick(ew_motors_t *m, uint32_t now, bool initialized, bool fault);
 void ew_motor_tick(ew_motors_t *m, uint32_t now, bool connected, bool fault);
 uint16_t ew_motor_ccr(uint8_t duty);
 

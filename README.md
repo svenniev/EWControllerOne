@@ -18,7 +18,7 @@ for diagnostics and USB charging, but emit HID only over BLE. Y keeps protocol
 v1 and all existing commands for the Windows test application.
 
 The loop reads the matrix, battery, analog controls, IMU, scrollwheel, strain
-and PAW3205, and animates eight LEDs. See [HID modes and mappings](docs/modes.md),
+and PAW3205, and shows eight fixed button-colour LEDs. See [HID modes and mappings](docs/modes.md),
 [BLE details](docs/ble.md), and [validation evidence](docs/validation.md).
 
 ## Build and test

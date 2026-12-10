@@ -96,7 +96,6 @@ static bool bus_write(uint8_t address, uint8_t reg, uint8_t data) {
 }
 static uint32_t led_words[EW_LED_WORDS], led_at, led_started;
 static volatile bool led_busy;
-static uint8_t led_phase;
 void HAL_TIM_PWM_PulseFinishedCallback(TIM_HandleTypeDef *timer) {
     if (timer->Instance == TIM2) {
         HAL_TIM_PWM_Stop_DMA(timer, TIM_CHANNEL_1);
@@ -112,7 +111,7 @@ static void led_task(uint32_t now) {
     }
     if (led_busy || !ew_due(now, led_at)) return;
     led_at = now+50;
-    ew_rainbow(led_phase++, led_words);
+    ew_led_colors(led_words);
     __HAL_TIM_SET_COUNTER(&htim2, 0);
     __HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_1, 0);
     led_started = now; led_busy = true;
@@ -121,20 +120,42 @@ static void led_task(uint32_t now) {
 }
 static ew_motors_t motors;
 static bool motor_ready;
+static uint32_t motor_armed_at;
 static void haptic_apply(void) {
     __HAL_TIM_SET_COMPARE(&htim1, TIM_CHANNEL_2, ew_motor_ccr(motors.duty[0])); /* PB14 left */
     __HAL_TIM_SET_COMPARE(&htim1, TIM_CHANNEL_1, ew_motor_ccr(motors.duty[1])); /* PB13 right */
     ew_state.motor_left = motors.duty[0]; ew_state.motor_right = motors.duty[1];
+    ew_state.motor_ccr_left=(uint16_t)__HAL_TIM_GET_COMPARE(&htim1,TIM_CHANNEL_2);
+    ew_state.motor_ccr_right=(uint16_t)__HAL_TIM_GET_COMPARE(&htim1,TIM_CHANNEL_1);
+    /* IDR samples the pad even in alternate-function mode. At 100% this
+     * should stay high; at intermediate PWM duties it is only an instant. */
+    ew_state.motor_pin_left=(uint8_t)HAL_GPIO_ReadPin(GPIOB,GPIO_PIN_14);
+    ew_state.motor_pin_right=(uint8_t)HAL_GPIO_ReadPin(GPIOB,GPIO_PIN_13);
 }
 bool ew_haptic_run(unsigned side, uint32_t duration) {
-    bool ok = motor_ready && ew_motor_run(&motors, side, duration, HAL_GetTick(),
+    return ew_haptic_run_duty(side,duration,10);
+}
+bool ew_haptic_run_duty(unsigned side, uint32_t duration, unsigned duty) {
+    bool ok = motor_ready && ew_motor_run_duty(&motors, side, duration, duty, HAL_GetTick(),
         tud_cdc_connected() && !tud_suspended(), !HAL_GPIO_ReadPin(GPIOC, GPIO_PIN_12));
     haptic_apply(); return ok;
 }
-void ew_haptic_stop(void) { motors.duty[0] = motors.duty[1] = 0; haptic_apply(); }
+void ew_haptic_stop(void) { ew_motor_stop(&motors); haptic_apply(); }
+void ew_haptic_startup_arm(void) {
+    motor_armed_at=HAL_GetTick(); ew_motor_startup_arm(&motors);
+}
 static void haptic_task(uint32_t now) {
     ew_state.fault_n = HAL_GPIO_ReadPin(GPIOC, GPIO_PIN_12);
-    ew_motor_tick(&motors, now, tud_cdc_connected() && !tud_suspended(), !ew_state.fault_n);
+    bool sensors=ew_state.adc_valid && ew_state.imu_valid && ew_state.scroll_valid;
+#if EW_ENABLE_PAW3205
+    sensors=sensors && ew_state.paw_valid;
+#endif
+    /* Finish asynchronous bring-up; absent sensors/radio cannot block forever. */
+    bool initialized=(sensors || (uint32_t)(now-motor_armed_at)>=1000) &&
+        (!ew_mode_ble() || ew_state.ble_state>=2);
+    bool startup=ew_motor_startup_tick(&motors,now,initialized,
+        !motor_ready || !ew_state.fault_n || tud_suspended());
+    ew_motor_tick(&motors, now, startup || (tud_cdc_connected() && !tud_suspended()), !ew_state.fault_n);
     haptic_apply();
 }
 bool ew_strain_command(bool tare, uint32_t known_mn) {

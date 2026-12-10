@@ -13,6 +13,8 @@ typedef struct {
     int32_t strain_scale;
     bool strain_calibrated, strain_ready, strain_tared;
     uint8_t motor_left, motor_right;
+    uint8_t motor_pin_left, motor_pin_right;
+    uint16_t motor_ccr_left, motor_ccr_right;
     uint8_t ble_state, ble_error, ble_stage, ble_encrypted, ble_subscribed;
     uint32_t ble_reports;
 } ew_state_t;
@@ -28,6 +30,8 @@ void ew_hw_init(void);
 void ew_hw_task(uint32_t now);
 
 bool ew_haptic_run(unsigned side, uint32_t duration);
+bool ew_haptic_run_duty(unsigned side, uint32_t duration, unsigned duty);
+void ew_haptic_startup_arm(void);
 void ew_haptic_stop(void);
 
 bool ew_strain_command(bool tare, uint32_t known_mn);

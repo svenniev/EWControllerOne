@@ -7,7 +7,8 @@
     0x05,0x01, 0x09,0x05, 0xA1,0x01, 0x85,0x01, \
     0x05,0x09, 0x19,0x01, 0x29,0x11, 0x15,0x00, 0x25,0x01, \
     0x75,0x01, 0x95,0x11, 0x81,0x02, \
-    0x75,0x07, 0x95,0x01, 0x81,0x03, \
+    0x05,0x01, 0x09,0x3E, 0x09,0x3D, 0x75,0x01, 0x95,0x02, 0x81,0x02, \
+    0x75,0x05, 0x95,0x01, 0x81,0x03, \
     0x05,0x01, 0x09,0x39, 0x15,0x00, 0x25,0x07, \
     0x35,0x00, 0x46,0x3B,0x01, 0x65,0x14, \
     0x75,0x04, 0x95,0x01, 0x81,0x42, \
@@ -42,14 +43,24 @@ static int64_t delta(uint32_t now, uint32_t old) {
 static int64_t clamp(int64_t n, int64_t limit) { return n>limit ? limit : n < -limit ? -limit : n; }
 void ew_hid_gamepad(const ew_state_t *s, uint8_t out[EW_GAMEPAD_SIZE]) {
     memset(out,0,EW_GAMEPAD_SIZE);
-    put16(out,s->buttons); out[2]=s->scroll_pressed ? 1 : 0;
+    /* Conventional gamepad order; CDC keeps the physical matrix bits. */
+    static const uint8_t physical[]={1,5,9,13,14,11,7,3,2,6,15,16,0,8,12,4,10};
+    uint32_t buttons=0;
+    for (unsigned i=0;i<17;++i)
+        if (physical[i]==16 ? s->scroll_pressed : (s->buttons&(1u<<physical[i]))!=0) buttons|=1u<<i;
+    put16(out,(uint16_t)buttons); out[2]=(uint8_t)(buttons>>16);
+    if (s->buttons&(1u<<2)) out[2]|=2; /* Generic Desktop Select */
+    if (s->buttons&(1u<<6)) out[2]|=4; /* Generic Desktop Start */
     int x=((s->buttons>>4)&1)-((s->buttons>>12)&1);
     int y=((s->buttons>>8)&1)-(s->buttons&1);
     out[3]=!x && !y ? 8 : !y ? (x>0 ? 2 : 6) : y<0 ? (x>0 ? 1 : x<0 ? 7 : 0) : (x>0 ? 3 : x<0 ? 5 : 4);
     for (unsigned i=0;i<7;++i) put16(out+4+2*i,2048);
     put16(out+16,s->scroll_valid ? (s->scroll_angle&0x3FFF)>>2 : 2048);
-    if (s->adc_valid) for (unsigned i=0;i<4;++i)
-        put16(out+(i<2 ? 4+2*i : 8+2*i),s->adc[i]>4095 ? 4095 : s->adc[i]);
+    if (s->adc_valid) {
+        put16(out+4,(uint16_t)(4095-(s->adc[1]>4095 ? 4095 : s->adc[1])));
+        put16(out+6,(uint16_t)(4095-(s->adc[0]>4095 ? 4095 : s->adc[0])));
+        for (unsigned i=2;i<4;++i) put16(out+8+2*i,s->adc[i]>4095 ? 4095 : s->adc[i]);
+    }
 }
 void ew_hid_gamepad_stick(ew_hid_motion_t *m, const ew_state_t *s, uint32_t now, uint8_t out[EW_GAMEPAD_SIZE]) {
     ew_hid_gamepad(s,out);
@@ -67,10 +78,11 @@ void ew_hid_gamepad_stick(ew_hid_motion_t *m, const ew_state_t *s, uint32_t now,
 void ew_hid_motion_reset(ew_hid_motion_t *m) { memset(m,0,sizeof(*m)); }
 void ew_hid_motion_update(ew_hid_motion_t *m, const ew_state_t *s) {
     if (s->paw_valid && m->optical) {
-        m->pending_x=clamp(m->pending_x+delta(s->x_total,m->x), INT32_MAX);
-        m->pending_y=clamp(m->pending_y+delta(s->y_total,m->y), INT32_MAX);
+        /* Physical up was +raw X, right was +raw Y: rotate into HID axes. */
+        m->pending_x=clamp(m->pending_x+delta(s->y_total,m->y), INT32_MAX);
+        m->pending_y=clamp(m->pending_y-delta(s->x_total,m->x), INT32_MAX);
     }
-    if (!s->paw_valid) m->pending_x=m->pending_y=0;
+    if (!s->paw_valid && m->optical) m->pending_x=m->pending_y=0;
     m->x=s->x_total; m->y=s->y_total; m->optical=s->paw_valid;
     if (s->scroll_valid && m->scroll) {
         int32_t d=(int32_t)s->scroll_angle-m->angle;
@@ -84,7 +96,7 @@ void ew_hid_motion_update(ew_hid_motion_t *m, const ew_state_t *s) {
     m->angle=s->scroll_angle; m->scroll=s->scroll_valid;
 }
 void ew_hid_mouse(const ew_hid_motion_t *m, const ew_state_t *s, uint8_t out[EW_MOUSE_SIZE]) {
-    out[0]=(uint8_t)(((s->buttons>>3)&1) | (((s->buttons>>7)&1)<<1) | (s->scroll_pressed ? 4 : 0));
+    out[0]=(uint8_t)(((s->buttons>>7)&1) | (((s->buttons>>3)&1)<<1) | (s->scroll_pressed ? 4 : 0));
     put16(out+1,(uint16_t)clamp(m->pending_x,32767));
     put16(out+3,(uint16_t)clamp(m->pending_y,32767));
     out[5]=(uint8_t)clamp(m->pending_wheel,127);
@@ -92,4 +104,52 @@ void ew_hid_mouse(const ew_hid_motion_t *m, const ew_state_t *s, uint8_t out[EW_
 void ew_hid_mouse_sent(ew_hid_motion_t *m, const uint8_t report[EW_MOUSE_SIZE]) {
     m->pending_x-=signed16(report+1); m->pending_y-=signed16(report+3);
     m->pending_wheel-=report[5]<128 ? report[5] : (int32_t)report[5]-256;
+}
+
+void ew_hid_ble_mouse(const ew_hid_motion_t *m, const ew_state_t *s, uint8_t out[EW_MOUSE_SIZE]) {
+    ew_state_t input=*s;
+    if (s->buttons&(1u<<14)) input.buttons|=1u<<7;
+    if (s->buttons&(1u<<11)) input.buttons|=1u<<3;
+    ew_hid_mouse(m,&input,out);
+}
+
+void ew_hid_gyro_mouse(ew_hid_motion_t *m, const ew_state_t *s, uint32_t now) {
+    if (!s->imu_valid) {
+        m->gyro_clock=false; m->gyro_samples=0;
+        memset(m->gyro_bias,0,sizeof(m->gyro_bias));
+        m->gyro_fraction[0]=m->gyro_fraction[1]=0; return;
+    }
+    if (!m->gyro_clock) { m->gyro_at=now; m->gyro_clock=true; return; }
+    uint32_t dt=now-m->gyro_at;
+    if (dt<10) return;
+    m->gyro_at=now;
+    bool held=(s->buttons&(1u<<10))!=0;
+    if (!held) {
+        m->gyro_fraction[0]=m->gyro_fraction[1]=0;
+        /* Establish stationary bias before enabling motion. 131 LSB/(deg/s). */
+        bool still=true;
+        for (unsigned i=0;i<3;++i) if (s->gyro[i]<-655 || s->gyro[i]>655) still=false;
+        if (m->gyro_samples<64) {
+            if (!still) { m->gyro_samples=0; memset(m->gyro_bias,0,sizeof(m->gyro_bias)); }
+            else {
+                for (unsigned i=0;i<3;++i) m->gyro_bias[i]+=s->gyro[i];
+                ++m->gyro_samples;
+            }
+        }
+        return;
+    }
+    if (dt>100 || m->gyro_samples<64) {
+        m->gyro_fraction[0]=m->gyro_fraction[1]=0; return;
+    }
+    /* Board Z yaw -> cursor X, board X pitch -> cursor Y. 12 pixels/degree. */
+    const unsigned axis[]={2,0};
+    for (unsigned i=0;i<2;++i) {
+        int32_t rate=(int32_t)s->gyro[axis[i]]-m->gyro_bias[axis[i]]/64;
+        if (rate>-66 && rate<66) rate=0;
+        m->gyro_fraction[i]+=(int64_t)rate*(int64_t)dt*12*(i ? 1 : -1);
+        int64_t pixels=m->gyro_fraction[i]/131000;
+        m->gyro_fraction[i]%=131000;
+        if (i) m->pending_y=clamp(m->pending_y+pixels,INT32_MAX);
+        else m->pending_x=clamp(m->pending_x+pixels,INT32_MAX);
+    }
 }

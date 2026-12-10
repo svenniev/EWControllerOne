@@ -52,7 +52,6 @@ static void reset_session(void) {
     restore_subscriptions=false; rebond_needed=false;
     ew_hid_motion_reset(&motion);
     memset(last_gamepad,0xFF,sizeof(last_gamepad)); last_mouse_buttons=0xFF;
-    ew_haptic_stop();
 }
 static void user_event(void *payload) {
     tHCI_UserEvtRxParam *rx=payload;
@@ -62,6 +61,7 @@ static void user_event(void *payload) {
     if (event->evt==HCI_DISCONNECTION_COMPLETE_EVT_CODE) {
         hci_disconnection_complete_event_rp0 *e=(void*)event->data;
         if (e->Connection_Handle==connection) {
+            ew_haptic_stop();
             connection=NO_CONNECTION; reset_session(); advertising_needed=true;
             ew_state.ble_state=1;
         }
@@ -150,7 +150,7 @@ static void services_init(void) {
     CHECK(add_service(0x180A,6,&service));
     CHECK(add_char(service,0x2A50,7,CHAR_PROP_READ,ATTR_PERMISSION_NONE,&characteristic));
     /* Same development USB identity as CDC; replace with assigned IDs for production. */
-    const uint8_t pnp[7]={2,0xFE,0xCA,ew_mode_mouse() ? 0x12 : 0x13,0x40,0x00,0x02};
+    const uint8_t pnp[7]={2,0xFE,0xCA,ew_mode_mouse() ? 0x12 : 0x13,0x40,0x00,0x03};
     CHECK(aci_gatt_update_char_value(service,characteristic,0,sizeof(pnp),pnp));
 }
 void APP_BLE_Init(void) {
@@ -270,6 +270,8 @@ void ew_ble_task(void) {
     ew_state_t input=ew_state; input.buttons=ew_mode_buttons(input.buttons);
     if (ew_state.ble_subscribed&(ew_mode_mouse() ? 2 : 1)) ew_hid_motion_update(&motion,&input);
     else ew_hid_motion_reset(&motion);
+    if (ew_mode==EW_MODE_BLE_COMBO && (ew_state.ble_subscribed&2))
+        ew_hid_gyro_mouse(&motion,&input,now);
     if (!ew_due(now,next_report)) return;
     next_report=now+10;
     uint8_t report[EW_GAMEPAD_SIZE];
@@ -281,7 +283,8 @@ void ew_ble_task(void) {
         else ew_state.ble_error=result;
     }
     if (!ew_mode_mouse()) return;
-    ew_hid_mouse(&motion,&input,report);
+    /* Extra side-button clicks apply only to the normal BLE combo profile. */
+    ew_hid_ble_mouse(&motion,&input,report);
     if ((ew_state.ble_subscribed&2) && (report[0]!=last_mouse_buttons || report[1] || report[2] || report[3] || report[4] || report[5])) {
         uint8_t result=aci_gatt_update_char_value(hid_service,mouse_char,0,EW_MOUSE_SIZE,report);
         if (!result) { ew_hid_mouse_sent(&motion,report); last_mouse_buttons=report[0]; ++ew_state.ble_reports; }

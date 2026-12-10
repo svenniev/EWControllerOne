@@ -1,4 +1,4 @@
-# Controller prototype modes (1.2.1)
+# Controller prototype modes (1.3.2)
 
 One image contains both the assembly/test firmware and HID profiles. Hold the
 desired face button first, press and release RESET, keep the face button held
@@ -25,6 +25,7 @@ uses a distinct static-random address; both BLE profiles use EW Controller One.
 
 ## Windows pairing after a firmware update
 
+Version 1.3.2 changes button semantics and uses HID identity revision 0300.
 Remove the old EW Controller One Bluetooth pairing and pair again when the
 HID report layout changes. Windows can retain the old gamepad layout and show a
 connected device without subscribing to the new input reports. In particular,
@@ -56,18 +57,25 @@ values exclude that prefix; the Report Reference descriptor carries the ID.
 
 | Bytes | Field | Mapping |
 | --- | --- | --- |
-| 0..2 | 17 buttons and seven padding bits | Buttons 1..16 = matrix bits 0..15, button 17 = scroll press |
+| 0..2 | 17 buttons, Select, Start, five padding bits | Conventional button order below; byte 2 bits 1/2 also carry named Generic Desktop Select/Start |
 | 3 | Hat plus four padding bits | 0 north, clockwise through 7 northwest; 8 neutral |
-| 4..5 | X | Left joystick X, 0..4095 |
-| 6..7 | Y | Left joystick Y, 0..4095 |
+| 4..5 | X | 4095 minus ADC channel 6 (raw analog[1]) |
+| 6..7 | Y | 4095 minus ADC channel 5 (raw analog[0]) |
 | 8..9 | Rx | Trackball right-stick X in A/X; 2048 in combo modes |
 | 10..11 | Ry | Trackball right-stick Y in A/X; 2048 in combo modes |
 | 12..13 | Z | Left analog control, 0..4095 |
 | 14..15 | Rz | Right analog control, 0..4095 |
 | 16..17 | Slider | MT6701 angle divided by four, 0..4095 (wraps each revolution) |
 
-The D-pad also retains its matrix button bits. Opposite directions cancel on
-the hat. Analog inputs remain raw, with 2048 as the invalid-input fallback;
+Gamepad buttons 1..17 are A, B, X, Y, left side, right side, left trigger,
+right trigger, Select/Back, Start, joystick press, scroll press, D-pad up,
+D-pad down, D-pad left, D-pad right, Function. Their physical matrix bits are
+1,5,9,13,14,11,7,3,2,6,15,(scroll),0,8,12,4,10. Select and Start also carry the
+standard Generic Desktop usages 0x3E and 0x3D. Host/game mappings can still
+require configuration; this is HID, not XInput emulation.
+
+The D-pad also retains button entries. Opposite directions cancel on
+the hat. HID joystick X/Y use the corrected board orientation, with 2048 as the invalid-input fallback;
 there is no stored centre/dead-zone calibration. The seventh axis is a slider;
 older Windows APIs limited to six axes may not display it, while HID/DirectInput
 clients can enumerate it.
@@ -81,13 +89,33 @@ Mouse report ID 2 exists only in combo modes: three buttons, signed 16-bit
 relative X/Y and signed 8-bit wheel (six bytes). Left/right trigger buttons are
 left/right click; scroll press is middle click. PAW totals produce X/Y deltas;
 MT6701 produces 32 wheel steps per revolution. Report retry preserves pending
-mouse motion. Disconnect, suspend and sensor-invalid periods discard movement
+mouse motion. Optical HID X is raw PAW Y and HID Y is negative raw PAW X,
+including the A/X right stick. CDC raw totals and analog values are unchanged.
+Disconnect, suspend and sensor-invalid periods discard movement
 to prevent a jump on resume. USB alternates gamepad and mouse every 5 ms;
 gamepad-only reports every 10 ms. BLE uses a 10 ms report limit.
 
-IMU and strain measurements remain available through CDC. Haptic commands remain
-the existing bounded 10% test commands in CDC; no game rumble protocol is
-advertised. Motors default off and retain fault/disconnect/deadline shutdown.
+In normal BLE combo only, left/right side buttons additionally produce
+left/right mouse clicks. Function enables gyro mouse control while held. Keep
+the controller still with Function released for about 0.65 seconds after
+connection to establish gyro bias. Board Z rotation drives mouse X (negative
+sign), board X drives mouse Y (positive sign), at 12 pixels per degree. A
+0.5 degree/second dead zone rejects small drift. Invalid IMU data and gaps
+over 100 ms do not generate catch-up motion. Optical movement remains active.
+Gyro and side-button mouse overrides do not apply to USB combo or A/X.
+
+IMU and strain raw measurements remain available through CDC. There is no
+universal gyro field in the ordinary Windows gamepad reading; separate HID
+sensor usages are not automatically a gamepad gyro integration. The user chose
+Function-held gyro mouse instead. See [Windows gamepad input](https://learn.microsoft.com/en-us/windows/uwp/gaming/gamepad-and-vibration)
+and [USB HID usage tables](https://www.usb.org/sites/default/files/hut1_21_0.pdf).
+
+Haptic commands retain legacy 10% defaults and accept an optional 1..100% duty.
+At startup, after asynchronous peripheral initialization, a one-shot test runs
+left for 1 second then right for 1 second at 100%. Missing sensors time out
+after 1 second and absent CPU2 after 5 seconds; they do not prevent the test.
+Motors otherwise default off; fault, STOP, suspend or disconnect cancels the
+remaining test. No game rumble protocol is advertised.
 No XInput compatibility, OLED or IR protocol is introduced by this specification.
 
 ## Battery

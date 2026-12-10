@@ -15,5 +15,8 @@ Validate both Debug and Release before delivery. Host tests cannot establish
 electrical correctness; keep the PCB acceptance checklist current.
 
 Motor outputs default off, have bounded command durations, stop on fault
-or USB disconnect, and never exceed 60% duty. Bring-up commands use 10% duty.
+or USB disconnect, and never exceed 100% duty (spec 003, confirmed 2026-12-06).
+Legacy bring-up commands use 10%; an optional duty argument allows 1..100%.
+An authorized startup self-test runs left then right for 1 second each at 100%,
+without requiring a host connection; fault/STOP/disconnect cancels it.
 Do not auto-flash hardware. Ignore downloads and build artifacts; pin dependencies.

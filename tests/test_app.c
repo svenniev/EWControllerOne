@@ -22,6 +22,9 @@ uint16_t ew_hw_boot_buttons(bool *ghost) { *ghost=false; return EW_BUTTON_Y; }
 void ew_usb_task(void) {}
 void ew_hw_task(uint32_t time) { (void)time; ++hw_ticks; }
 bool ew_haptic_run(unsigned side, uint32_t duration) { ++runs; last_side=side; last_duration=duration; return duration>=1 && duration<=2000; }
+bool ew_haptic_run_duty(unsigned side, uint32_t duration, unsigned duty) {
+    return duty>=1 && duty<=100 && ew_haptic_run(side,duration);
+}
 void ew_haptic_stop(void) { ++stops; }
 bool ew_strain_command(bool tare, uint32_t known) { ++calibrations; return tare || (known>0 && known<=100000); }
 uint32_t tud_cdc_write(const void *data, uint32_t size) {
@@ -61,6 +64,9 @@ int main(int argc, char **argv) {
     assert(runs==2 && last_side==1 && last_duration==500 && stops>=1);
     feed("7 HAPTIC R -1\n8 HAPTIC L 4294967296\n9 HAPTIC X 50\n10 HAPTIC L 2001\n");
     assert(runs==3); expect("motor_unavailable_or_range"); expect("command_or_range");
+    feed("30 HAPTIC L 1000 100\n31 HAPTIC R 1000 101\n32 HAPTIC L 1000 -1\n33 HAPTIC L 1000 0\n");
+    assert(runs==4 && last_side==0 && last_duration==1000);
+    expect("\"id\":30,\"ok\":true"); expect("\"id\":31,\"ok\":false");
     feed("11 STRAIN TARE\n12 STRAIN CAL 1000\n13 STRAIN CAL 0\n");
     assert(calibrations==3); expect("calibration_unavailable"); clear_output();
     feed("14 PING extra\n4294967296 PING\n"); expect("syntax"); expect("command_or_range");

@@ -14,8 +14,8 @@ pairing window and production identity provisioning remain future work.
 
 | Report ID | Contents | Mapping |
 | --- | --- | --- |
-| 1 | 17 buttons, hat, seven 16-bit axes (0..4095) | Matrix + scroll press; X/Y left stick, Rx/Ry trackball in A mode, Z/Rz analog controls, Slider scroll angle |
-| 2 | Three buttons, signed 16-bit relative X/Y, signed 8-bit wheel | Left/right trigger matrix bits 3/7, scroll press as middle button; PAW totals; MT6701 wheel |
+| 1 | 17 buttons, hat, seven 16-bit axes (0..4095) | Conventional button order and named Start/Select; X/Y left stick, Rx/Ry trackball in A mode, Z/Rz analog controls, Slider scroll angle |
+| 2 | Three buttons, signed 16-bit relative X/Y, signed 8-bit wheel | Left/right trigger matrix bits 7/3, scroll press as middle button; PAW totals; MT6701 wheel |
 
 Gamepad reports are sent on changes and at least every 100 ms while subscribed,
 limited to one per 10 ms. Mouse reports are sent on changes, at the same limit.
@@ -127,3 +127,10 @@ CONFIG_DATA_RANDOM_ADDRESS_LEN, address)` instead. This follows the installed
 CubeWB v1.24.0 BLE_CableReplacement static-random-address example and the local
 vendor API documentation in ble_hal_aci.h. Address derivation, report layouts
 and the already-working combo/USB profiles are unchanged.
+
+## Prototype adjustments (1.3.0)
+
+HID revision is now 0300. Remove/re-pair the old Windows bond to reload the
+Start/Select usages. See modes.md for conventional button order, corrected
+optical/joystick axes, normal-BLE side-button overrides and Function-held gyro
+mouse. USB/Y raw diagnostic units and matrix numbering are unchanged.

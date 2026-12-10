@@ -82,10 +82,10 @@ int main(void) {
     bus_ok = false; ew_imu_task(&imu, &state, 80, fake_read, fake_write);
     assert(!state.imu_valid && state.imu_errors == 1 && imu.next == 1080);
     uint32_t pixels[EW_LED_WORDS];
-    ew_rainbow(0, pixels); assert(pixels[0] == 0);
+    ew_led_colors(pixels); assert(pixels[0] == 0);
     uint32_t first=0;
     for (unsigned i=1;i<=24;++i) { assert(pixels[i]==20 || pixels[i]==40); first=(first<<1)|(pixels[i]==40); }
-    assert(first == 0x000C00); /* red 12/255, GRB wire order */
+    assert(first == 0x000C0C); /* purple 12/255, GRB wire order */
     for (unsigned i=193;i<EW_LED_WORDS;++i) assert(pixels[i] == 0);
     ew_motors_t motors = {0};
     assert(!ew_motor_run(&motors, 0, 2001, 0, true, false));
@@ -98,7 +98,41 @@ int main(void) {
     ew_motor_tick(&motors, 1, false, false); assert(motors.duty[1] == 0);
     assert(ew_motor_run(&motors, 1, 100, 0, true, false));
     ew_motor_tick(&motors, 1, true, true); assert(motors.duty[1] == 0);
-    assert(ew_motor_ccr(10)==320 && ew_motor_ccr(100)==1920 && ew_motor_ccr(0)==0);
+    assert(ew_motor_ccr(10)==320 && ew_motor_ccr(100)==3200 && ew_motor_ccr(0)==0);
+    assert(ew_motor_ccr(255)==3200);
+    assert(!ew_motor_run_duty(&motors,0,1000,101,0,true,false));
+    assert(!ew_motor_run_duty(&motors,0,1000,0,0,true,false));
+    assert(ew_motor_run_duty(&motors,0,1000,100,0,true,false));
+    ew_motor_tick(&motors,999,true,false); assert(motors.duty[0]==100);
+    ew_motor_tick(&motors,1000,true,false); assert(motors.duty[0]==0);
+    ew_motor_startup_arm(&motors);
+    assert(!ew_motor_startup_tick(&motors,0,false,false) && motors.duty[0]==0);
+    uint32_t boot=UINT32_MAX-499;
+    assert(ew_motor_startup_tick(&motors,boot,true,false));
+    assert(motors.duty[0]==100 && motors.duty[1]==0);
+    assert(ew_motor_startup_tick(&motors,499,true,false));
+    assert(motors.duty[0]==100 && motors.duty[1]==0);
+    assert(ew_motor_startup_tick(&motors,500,true,false));
+    assert(motors.duty[0]==0 && motors.duty[1]==100);
+    assert(!ew_motor_startup_tick(&motors,1500,true,false));
+    assert(!motors.duty[0] && !motors.duty[1]);
+    assert(!ew_motor_startup_tick(&motors,1600,true,false)); /* One-shot. */
+    ew_motor_startup_arm(&motors); ew_motor_startup_tick(&motors,0,true,false);
+    assert(!ew_motor_startup_tick(&motors,10,true,true));
+    assert(!ew_motor_startup_tick(&motors,1001,true,false)); /* Fault cancels remaining pulse. */
+    ew_motor_startup_arm(&motors); ew_motor_stop(&motors);
+    assert(!ew_motor_startup_tick(&motors,0,true,false)); /* Disconnect/STOP before init. */
+    ew_motor_startup_arm(&motors); ew_motor_startup_tick(&motors,0,true,false);
+    assert(!ew_motor_startup_tick(&motors,3000,true,false)); /* Late tick cannot start right. */
+    ew_motor_startup_arm(&motors); ew_motor_startup_tick(&motors,0,true,false);
+    assert(ew_motor_run_duty(&motors,1,100,50,5,true,false));
+    assert(!motors.duty[0] && motors.duty[1]==50 && motors.startup==3);
+    const uint32_t colors[]={0x000C0C,0x000C0C,0x000C0C,0x000C0C,0x0C0C00,0x00000C,0x000C00,0x0C0000};
+    for (unsigned led=0;led<8;++led) {
+        uint32_t color=0;
+        for (unsigned bit=0;bit<24;++bit) color=(color<<1)|(pixels[1+led*24+bit]==40);
+        assert(color==colors[led]);
+    }
     uint32_t scroll_next = 0; bus_ok = true;
     ew_scroll_task(&scroll_next, &state, 1, scroll_read);
     assert(state.scroll_valid && state.scroll_angle == 0x2AF3);

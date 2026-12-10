@@ -1,7 +1,7 @@
 # Hardware contract and bring-up decisions
 
 The source hardware notes are local `docs/specs/AGENTS.md`. This document keeps
-the operational mapping under version control. Firmware version: 1.2.1, protocol 1.
+the operational mapping under version control. Firmware version: 1.3.2, protocol 1.
 
 ## MCU and clocks
 
@@ -54,8 +54,8 @@ multiple-button combinations can ghost and cannot be resolved in software.
 
 | Row | Col 0 | Col 1 | Col 2 | Col 3 |
 | --- | --- | --- | --- | --- |
-| 0 | D-pad up | A | Select/Back | Left trigger button |
-| 1 | D-pad right | B | Start | Right trigger button |
+| 0 | D-pad up | A | Select/Back | Right trigger button |
+| 1 | D-pad right | B | Start | Left trigger button |
 | 2 | D-pad down | X | Function | Right side |
 | 3 | D-pad left | Y | Left side | Left joystick press |
 
@@ -106,7 +106,8 @@ after 1 s. I2C alone does not provide the SSI magnetic field status bits.
 LED chain order: D-pad, Back, Start, Function, Y, X, B, A. GRB, MSB first,
 800 kbit/s, TIM2 period 79 at 64 MHz. Zero/one high times are 20/40 ticks
 (312.5/625 ns). A leading low slot and 256 trailing low slots provide >300 us
-latch time. DMA runs every 50 ms; each color is divided by 20 (maximum 12/255).
+latch time. DMA runs every 50 ms; fixed channels use 12/255 brightness. D-pad/Back/Start/Function are purple,
+Y yellow, X blue, B red, and A green.
 DMA direction is memory-to-peripheral, with incrementing waveform source and
 fixed TIM2 CCR1 destination. Keep this setting in both the IOC and generated MSP.
 The DMA completion callback stops the output after the low tail. `led_ok` means
@@ -114,9 +115,16 @@ the last DMA start succeeded; it is not optical confirmation of the LEDs.
 
 The notes' explicit pin assignment takes precedence over the reversed original
 CubeMX labels: left=PB14 and right=PB13. These are complementary CHxN outputs,
-so `OCNPolarity=LOW` with PWM1 makes CCR=0 electrically low. Period 3199 gives
-20 kHz; 10% uses CCR=320. A shared conversion clamps all duty to 60% maximum.
-Commands run 1..2000 ms at 10%; fault, DTR loss, suspend or USB unmount stops
+only CHxN outputs are enabled. `OCNPolarity=HIGH` with PWM1 gives the verified
+low idle (CCR=0) and high full-duty (CCR=3200) pad levels. The earlier LOW
+polarity was inverted on this configuration; 1.3.2 fixes both generated code
+and CubeMX.ioc. Period 3199 gives
+20 kHz; 10% uses CCR=320. Spec 003 raises the clamp to 100%; CCR=3200 gives full duty with ARR=3199.
+Legacy commands run 1..2000 ms at 10%; an optional percent allows 1..100%.
+A one-shot startup self-test runs left then right at 100% for 1 second each
+after initialization, without waiting for a host connection. Fault, STOP, an
+actual CDC-session DTR loss, suspend or USB/BLE disconnect cancels it.
+For diagnostic commands, fault, DTR loss, suspend or USB unmount stops
 both. Main-loop timing is approximate and includes bus execution time.
 Use a scope to prove the complementary polarity and motor-side direction inputs
 before connecting motors. Their supply is 3.3 V, not direct battery.

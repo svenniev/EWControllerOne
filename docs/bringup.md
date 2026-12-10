@@ -78,3 +78,21 @@ user observations. BLE previously paired as a gamepad but delivered no inputs
 and reported a fixed 0% battery. The prototype changes address those firmware
 paths; complete the per-mode acceptance checklist in modes.md. Existing physical
 acceptance does not establish the new HID transport behavior.
+
+## Prototype adjustment acceptance (2026-12-06, final 1.3.2)
+
+- [x] User confirmed fixed LED colours: purple D-pad/Back/Start/Function,
+  yellow Y, blue X, red B, green A.
+- [x] Flash verified; normal BLE boot, current HID revision and live Windows
+  gamepad reports verified; CDC sensor/LED status remains healthy.
+- [x] User confirmed corrected optical and left-stick directions in BLE/Windows.
+- [ ] Repeat corrected direction checks in USB modes (shared mapping passes host tests).
+- [ ] Confirm physical trigger roles, BLE side-button clicks, Select and Start.
+- [x] User confirmed corrected mouse direction and Function-held gyro aiming.
+- [x] MCU pad input readback verifies low idle, left-only high during left 100%,
+  right-only high during right 100%, and both low after timeout/STOP. Fixed
+  inverted TIM1 N-output polarity in main.c and CubeMX.ioc to achieve this.
+- [ ] Verify driver outputs and physical startup motor sequence. Neither motor
+  visibly spins despite verified MCU pad levels and fault_n=1. Check driver
+  supply/sleep/input/output levels, motor connection and motor type. An inactive
+  fault input does not establish that the driver is powered and awake.

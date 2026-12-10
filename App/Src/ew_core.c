@@ -57,29 +57,51 @@ uint8_t ew_battery_percent(uint16_t mv) {
     return 100;
 }
 
-void ew_rainbow(uint8_t phase, uint32_t words[EW_LED_WORDS]) {
+void ew_led_colors(uint32_t words[EW_LED_WORDS]) {
     words[0] = 0; /* leading low slot for deterministic DMA/preload startup */
+    /* GRB, at the existing approximately 12/255 brightness. */
+    static const uint32_t colors[]={0x000C0C,0x000C0C,0x000C0C,0x000C0C,
+                                    0x0C0C00,0x00000C,0x000C00,0x0C0000};
     for (unsigned led=0; led<8; ++led) {
-        unsigned h = (uint8_t)(phase + led*32), r, g, b;
-        if (h < 85) { r = 255-h*3; g = h*3; b = 0; }
-        else if (h < 170) { h-=85; r=0; g=255-h*3; b=h*3; }
-        else { h-=170; r=h*3; g=0; b=255-h*3; }
-        uint32_t grb = ((g/20)<<16) | ((r/20)<<8) | (b/20);
         for (unsigned bit=0; bit<24; ++bit)
-            words[1+led*24+bit] = grb & (1u << (23-bit)) ? 40 : 20;
+            words[1+led*24+bit] = colors[led] & (1u << (23-bit)) ? 40 : 20;
     }
     for (unsigned i=1+8*24; i<EW_LED_WORDS; ++i) words[i]=0;
 }
 
 bool ew_motor_run(ew_motors_t *m, unsigned side, uint32_t duration, uint32_t now, bool connected, bool fault) {
-    if (side > 1 || duration < 1 || duration > 2000 || !connected || fault) return false;
-    m->duty[side] = 10; m->until[side] = now+duration; return true;
+    return ew_motor_run_duty(m,side,duration,10,now,connected,fault);
+}
+bool ew_motor_run_duty(ew_motors_t *m, unsigned side, uint32_t duration, unsigned duty, uint32_t now, bool connected, bool fault) {
+    if (side > 1 || duration < 1 || duration > 2000 || duty<1 || duty>100 || !connected || fault) return false;
+    if (m->startup==1 || m->startup==2) ew_motor_stop(m);
+    m->duty[side] = (uint8_t)duty; m->until[side] = now+duration; return true;
+}
+void ew_motor_stop(ew_motors_t *m) {
+    m->duty[0]=m->duty[1]=0; m->startup=3;
+}
+void ew_motor_startup_arm(ew_motors_t *m) {
+    m->duty[0]=m->duty[1]=0; m->startup=1;
+}
+bool ew_motor_startup_tick(ew_motors_t *m, uint32_t now, bool initialized, bool fault) {
+    if (m->startup!=1 && m->startup!=2) return false;
+    if (fault) { ew_motor_stop(m); return false; }
+    if (m->startup==1) {
+        if (!initialized) return false;
+        m->startup=2; m->startup_at=now;
+    }
+    uint32_t elapsed=now-m->startup_at;
+    if (elapsed>=2000) { ew_motor_stop(m); return false; }
+    unsigned side=elapsed>=1000;
+    m->duty[side]=100; m->duty[1-side]=0;
+    m->until[side]=m->startup_at+(side ? 2000 : 1000);
+    return true;
 }
 void ew_motor_tick(ew_motors_t *m, uint32_t now, bool connected, bool fault) {
     for (unsigned i=0;i<2;++i)
         if (!connected || fault || ew_due(now, m->until[i])) m->duty[i] = 0;
 }
-uint16_t ew_motor_ccr(uint8_t duty) { return (uint16_t)((duty > 60 ? 60 : duty)*32); }
+uint16_t ew_motor_ccr(uint8_t duty) { return (uint16_t)((duty > 100 ? 100 : duty)*32); }
 
 void ew_strain_push(ew_strain_t *s, uint16_t raw) {
     if (s->count == 32) s->sum -= s->samples[s->index]; else ++s->count;

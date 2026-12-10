@@ -51,6 +51,7 @@ interleave within a line. Faults/unavailable sensors do not suppress reports.
 | `REPORT <ms>` | Set 0 or 20..1000 ms, generic reply |
 | `HAPTIC L <ms>` | Left PB14, fixed 10%, duration 1..2000 ms |
 | `HAPTIC R <ms>` | Right PB13, fixed 10%, duration 1..2000 ms |
+| `HAPTIC L <ms> <percent>` / `HAPTIC R <ms> <percent>` | Explicit 1..100% duty, duration 1..2000 ms; same connection/fault checks |
 | `STOP` | Stop both motors immediately when command is processed |
 | `STRAIN TARE` | Use current 32-sample mean as zero, clear previous scale |
 | `STRAIN CAL <known_mN>` | Known force 1..100000 mN; derive signed scale from tare |
@@ -177,6 +178,17 @@ has no command to restore arbitrary coefficients.
 Hold Y at reset for the original diagnostic mode. BLE modes also expose the
 same CDC transport; B/X USB HID modes do not expose CDC. Existing commands,
 units, fields and protocol version remain unchanged. INFO reports firmware
-1.2.1. Additional report fields are `mode` (ble_combo, ble_gamepad, usb_combo,
+1.3.2. Additional report fields are `mode` (ble_combo, ble_gamepad, usb_combo,
 usb_gamepad, diagnostic) and `battery_percent` (0..100 voltage estimate; valid
 only with adc_valid). BLE status fields remain as documented in ble.md.
+
+Firmware 1.3.0 performs an automatic left/right startup motor test (100%, one
+second each). It does not need CDC DTR. STOP cancels both active and pending
+startup pulses. A valid explicit motor command cancels the startup sequence
+before taking control. Existing four-token HAPTIC commands retain 10% duty.
+
+In 1.3.1, additive `haptic_ccr` and `haptic_pins` arrays report left/right
+TIM1 compare registers and GPIO input-level readback on PB14/PB13. At 100% duty
+CCR should be 3200 and the pad should read high; at intermediate PWM duties the
+pin field is only an instantaneous sample. Pin readback does not establish
+driver output voltage, current, or motor function.

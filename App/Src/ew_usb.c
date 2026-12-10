@@ -66,7 +66,7 @@ void ew_usb_claim_clock(void) {
 void ew_usb_init(void) {
     if (ew_mode_usb_hid()) {
         device.bDeviceClass=0; device.bDeviceSubClass=0; device.bDeviceProtocol=0;
-        device.idProduct=ew_mode_mouse() ? 0x4012 : 0x4013; device.bcdDevice=0x0200;
+        device.idProduct=ew_mode_mouse() ? 0x4012 : 0x4013; device.bcdDevice=0x0300;
         uint16_t length; (void)ew_hid_descriptor(ew_mode_mouse(),&length);
         hid_config[25]=(uint8_t)length; hid_config[26]=(uint8_t)(length>>8);
     }
