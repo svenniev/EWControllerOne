@@ -471,3 +471,149 @@ PCB are not yet complete. Evidence: build/prototype2-fus-upgrade.log.
 
 Local ignored evidence: build/hid-refine-*.ndjson, build/hid-refine-*.json,
 build/hid-refine-121-flash.log. No motor commands were issued.
+
+
+## Profiles firmware 1.4.0 (2026-12-10; no hardware attached)
+
+Implemented spec 004 and the user's confirmed interpretations: actual Function
+matrix bit10 provides permanent recovery, the five factory slots retain their
+previous defaults including Y diagnostics, gyro aiming is mouse output and
+four directional flick actions provide initial gesture support.
+
+Five profile slots and separate hardware calibration serialize to 832 words /
+3328 bytes. The linker reserves 32 KiB at 0x08078000 for two 16 KiB banks; CPU1
+code ends below that address. Explicit transactional SAVE validates schema/ranges
+and CRC, writes the inactive bank and commits last. Boot falls back to the last
+valid bank or defaults. No automatic save or hardware upload was performed.
+
+Validation completed:
+
+- Eight Python configuration/regeneration checks passed.
+- Nine CTest suites passed, including existing motor/sensor/HID/transport tests.
+- New storage tests inject loss at each erase/program/commit boundary, including
+  torn doublewords; verify fallback, corruption detection, no-op save, CRC and
+  range rejection, staging cancellation and unchanged live state before reboot.
+- New input tests cover all seven descriptor subsets, keyboard held/chord and
+  rollover reports, delayed delivery/release, 24 Hz pulse-density arrows,
+  relative/easing/legacy ball modes, pressure actions, gyro without optical
+  hardware, flick dwell/rearm, recovery and profile identity stability.
+- CDC tests exercise GET/SET/VALIDATE/SAVE, bad CRC/fields, export views, reconnect
+  and explicit persistence. USB tests also exercise keyboard-only transport.
+- Debug/Release image checks verify load range, vectors, TinyUSB ownership and
+  all three linked HID report descriptors. git diff --check passed.
+
+| Build | Binary bytes | SHA-256 |
+| --- | ---: | --- |
+| Debug | 119632 | `dbdac01fca9492dce47cf6d73d1ab6e2a3b3c7594ab28d5d6d29419f8316d722` |
+| Release | 63862 | `c7a816b8040f8e04ab67e86edf6897ff6302a4bc2eb50664e82fe000969c6783` |
+
+RAM1 usage is 25568 bytes; shared RAM is 2662 bytes Debug / 2664 bytes Release.
+The local Visual Studio post-build helper prints a missing pwsh.exe message;
+compilation, CTest and firmware image checks nevertheless complete successfully.
+No dependencies were updated. The generated peripheral configuration did not
+change; the NMI settings-ECC hook is inside a USER CODE region.
+
+Remaining physical acceptance is enumerated in bringup.md. In particular,
+actual flash/ECC recovery, charging-only USB enumeration, BLE identity/bond
+switching, keyboard delivery and gesture mechanics cannot be established by
+host tests. The earlier PCB motor fault and second-board CPU2 installation
+status remain unchanged. The desktop editor itself is outside this firmware
+repository; its implementation handoff is docs/specs/DesktopAppUpdatedProtocol.md
+(local ignored requirements directory), with canonical tracked schema in
+[profiles.md](profiles.md).
+
+
+## Profiles 1.4.0 hardware validation (2026-12-10)
+
+Second PCB DFU serial 208F30793831: FUS 2.2.0 and BLE full stack 1.24.0
+confirmed, followed by CPU1 image-page download with read-back verification.
+The final pairing-key candidate uploaded on USB1 is Release 65158 bytes,
+SHA-256 `2e1c98353a550918939d276d46940abeb9959fb361676835ac3e14cdb964a388`.
+Debug is 121680 bytes, SHA-256
+`8906c3f115a8a255507ca4089789322bb280f094b54ecdd351dd2c33c443fb4b`.
+Both builds and firmware image checks pass; eight Python checks and nine CTest
+suites pass, including old-bank migration, key-record corruption, no-op key
+provisioning and all interrupted-save boundaries. git diff --check passes.
+Flash evidence: build/profiles-140-keys-flash.log (ignored local artifact).
+
+Hardware results before the key update:
+
+- Function recovery enumerates on COM5; INFO reports 1.4.0.
+- Exact 832-word export/CRC survives explicit SAVE, reset and image-page reflash.
+  Bad fields and CRC are rejected; identical SAVE keeps the same generation.
+- Temporary B profile activates USB gamepad, mouse and keyboard together.
+  Raw Input records joystick X 194..3792, Y 756..3959, joystick click, optical
+  movement and wheel. F13 follows held A; Shift+F14 pulses last 102..104 ms
+  against a configured 100 ms. User confirms the custom blue D-pad LED.
+- Diagnostic exercise observes matrix mask 0x7fff (remaining joystick click
+  subsequently recorded through HID), auxiliary analog changes, IMU and optical
+  motion, with zero sensor errors and dropped reports. Scroll press is pending.
+- Initial zero-interface USB in BLE mode caused Windows Code 28. A vendor status
+  HID fixes enumeration without creating USB gamepad/mouse/keyboard or CDC.
+- The custom BLE name EW BLE Profile Test advertises; direct GATT connection and
+  PnP read work. Pairing failed with shared default stack identity roots. The
+  uploaded candidate supplies private per-board roots and per-profile derived
+  keys; its pairing result is still pending hardware reset and provisioning.
+- User confirms LEDs and attributes nonspinning motors to a hardware fault.
+  Pressure calibration, physical flick recognition and electrical power-loss/ECC
+  recovery remain unverified. Temporary test profiles must be restored before
+  completing acceptance.
+
+
+Pairing-key hardware follow-up: Function recovery generated RNG keys successfully;
+explicit SAVE migrated generation 2 to 3 with identical profile payload/CRC.
+After reset, EW BLE Profile Test paired successfully and returned PnP value
+02feca27400004. Windows reports healthy game controller, mouse and keyboard
+interfaces. USB status HID reports connected BLE state 3, with no COM interface.
+The first prototype's existing Windows pairing was retained. Evidence:
+build/profiles-140-provision.json, profiles-140-ble-pair-keys.log and
+profiles-140-ble-pnp.json. Private keys are not included in those logs.
+
+
+BLE Raw Input exercise received 19,975 events from the test controller's three
+HID collections: 11,771 gamepad, 8,162 mouse and 42 keyboard events. Joystick
+ranges were X 165..4071 and Y 14..4025, with joystick click. Mouse movement and
+18 wheel events arrived. Held F13 down/up spans 1.686 s; Shift+F14 down/up spans
+69..70 ms at the Windows observer (firmware duration configured 100 ms; BLE
+queueing/host scheduling can alter observed spacing). No stuck keys remained.
+This capture did not contain trigger, scroll-press or Function transitions;
+those controls are being checked separately. Evidence:
+build/profiles-140-raw-ble.json and profiles-140-ble-input-summary.json.
+
+
+Focused BLE follow-up records left/right mouse down/up and Function (gamepad
+button17) with 129 mouse-motion events during the tilt exercise. Scroll press
+still did not register middle click. Cold power-cycle then reconnected without
+pairing and resumed 19-byte gamepad reports; USB status showed BLE state 3.
+Evidence: build/profiles-140-raw-ble-buttons.json, profiles-140-cold-status.json,
+profiles-140-cold-hid.json. Thus the provisioned keys survive cold boot and the
+bond remains usable, rather than only supporting an initial connection.
+
+
+Scroll-press limitation resolved: user confirms the separate PC13 switch is not
+accessible or fitted. Raw diagnostics recorded 3,060 samples at inactive high,
+zero pressed samples; strain ranged 4080..4093. Middle click is therefore not
+physically accepted, rather than a demonstrated HID failure. Original 832-word
+profiles were restored by explicit SAVE (generation 4), keeping private keys.
+
+
+### Final delivered state
+
+The restored default EW Controller One identity (F1:5A:8E:38:F1:31) paired and
+returned PnP 02feca23400004. Windows reports healthy gamepad/mouse and USB status
+interfaces; live gamepad reports were read. The temporary EW BLE Profile Test
+Windows pairing was removed; the first prototype's pairing was not altered.
+After a final Function reset, LIVE and SAVED both exactly match all 832 original
+backup words: generation 4, CRC 4163089869, restart_required false, keys ready
+and persisted. COM5 is closed by the test scripts and ready for the desktop app.
+Evidence: build/profiles-140-default-pair.log, profiles-140-default-hid.json,
+profiles-140-default-pnp.json and profiles-140-verify-restored.json.
+
+Hardware acceptance is partial by design: combined USB/BLE HID and cold bond
+recovery are tested; all seven class subsets are covered by host descriptor
+checks but not individually exercised on this PCB. Pressure calibration and
+all flick gesture mechanics remain for later tuning. The PC13 switch is not
+accessible/fitted, motors have the user-reported hardware fault, and electrical
+brownout/ECC recovery is not inferred from host fault-injection tests. No further
+firmware upload is pending. Debug/Release and host tests passed for the flashed
+image; subsequent changes were test evidence and documentation only.

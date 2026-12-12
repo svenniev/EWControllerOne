@@ -69,6 +69,15 @@ void ew_led_colors(uint32_t words[EW_LED_WORDS]) {
     for (unsigned i=1+8*24; i<EW_LED_WORDS; ++i) words[i]=0;
 }
 
+void ew_led_profile(uint32_t words[EW_LED_WORDS], const uint32_t rgb[8]) {
+    words[0]=0;
+    for (unsigned led=0;led<8;++led) {
+        uint32_t grb=((rgb[led]&0xFF00)<<8)|((rgb[led]>>8)&0xFF00)|(rgb[led]&255);
+        for (unsigned bit=0;bit<24;++bit) words[1+led*24+bit]=(grb&(1u<<(23-bit))) ? 40 : 20;
+    }
+    for (unsigned i=193;i<EW_LED_WORDS;++i) words[i]=0;
+}
+
 bool ew_motor_run(ew_motors_t *m, unsigned side, uint32_t duration, uint32_t now, bool connected, bool fault) {
     return ew_motor_run_duty(m,side,duration,10,now,connected,fault);
 }

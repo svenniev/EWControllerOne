@@ -96,3 +96,56 @@ acceptance does not establish the new HID transport behavior.
   visibly spins despite verified MCU pad levels and fault_n=1. Check driver
   supply/sleep/input/output levels, motor connection and motor type. An inactive
   fault input does not establish that the driver is powered and awake.
+
+
+## 1.4.0 profiles: hardware acceptance results (2026-12-10)
+
+- [ ] Function always enters CDC, even with all five slots changed; ghost recovery.
+- [ ] Defaults match prior board directions, trigger roles and LED colours.
+- [ ] Each slot selects saved transport, name and enabled HID classes after reset.
+- [ ] USB gamepad/mouse/keyboard alone and combined; BLE equivalents and key release.
+- [ ] BLE name/layout changes pair as new identities; switching saved profiles,
+      multiple bonds, reconnect and cold-boot bond recovery on Windows.
+- [x] BLE USB status HID enumerates without COM or Windows device errors (second PCB).
+- [ ] No optical/IMU/radio prevents Function diagnostics; gyro works without PAW.
+- [ ] Analog calibration/pressure endpoints survive reset and apply to every slot.
+- [ ] Modified chord duration, arrow thresholds and 12/24 Hz interpolated taps.
+- [ ] Relative ball radius, easing, mouse gain, pressure scrolling/slowdown/button.
+- [ ] Gyro bias/always/held modes, four flicks, dwell/rearm/cooldown and sensor loss.
+- [x] LED RGB order and custom colours illuminate correctly; temporary B D-pad blue confirmed.
+- [ ] Interrupted SAVE, unplug during reply, invalid bank CRC and ECC recovery;
+      last valid settings or defaults load without hanging diagnostics.
+- [x] No-op SAVE preserves generation; image-page firmware update preserves exact saved settings.
+      Host tests additionally verify no erase on no-op SAVE.
+- [ ] SAVE stops/cancels startup/manual motors; previous motor electrical issue
+      remains open until physical motor operation is confirmed.
+
+
+Observed on second PCB during 1.4.0 tests: Function recovery on COM5; exact
+832-word saved settings survive reset and reflash; invalid ranges/CRC rejected.
+USB combined gamepad/mouse/keyboard delivers joystick axes and click, optical
+movement, wheel, held F13, and 100 ms Shift+F14 chords. Serial exercise observed
+all matrix inputs except joystick click (subsequently observed over HID), valid
+IMU/PAW/scroll/analog samples and zero sensor errors. Scroll press remains to be
+confirmed. User confirms LEDs and identifies nonspinning motors as a hardware
+fault. Pressure calibration, flick recognition and deliberate physical power-loss
+recovery remain unverified; host simulation is not electrical acceptance.
+
+
+Further 1.4.0 BLE acceptance: combined gamepad/mouse/keyboard inputs recorded,
+including held F13, timed Shift+F14, joystick and click, trackball and wheel,
+left/right mouse clicks, and Function-held motion. Cold boot reconnects and
+resumes gamepad reports without re-pairing. Unique private keys allow the second
+prototype to pair while the first prototype's Windows pairing remains intact.
+Scroll-press middle click still needs confirmation.
+
+
+The user clarified that the separate PC13 scroll-press switch is not accessible
+or fitted. Raw input remains inactive high; middle-click physical acceptance is
+deferred until that switch can be operated. This differs from analog pressure.
+
+
+Final state: original settings restored and verified after reset (generation 4,
+CRC 4163089869); persistent private keys retained; default EW Controller One
+paired with healthy gamepad/mouse and live reports. Temporary test pairing
+removed. Board left in Function diagnostics on COM5 for desktop development.

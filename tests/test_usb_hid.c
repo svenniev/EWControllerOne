@@ -1,6 +1,7 @@
 #include "main.h"
 #include "ew_app.h"
 #include "ew_mode.h"
+#include "ew_profiles.h"
 #include "ew_hid.h"
 #include "tusb.h"
 #include <assert.h>
@@ -23,6 +24,7 @@ bool tud_hid_report(uint8_t id, const void *report, uint16_t length) {
 }
 uint16_t tud_hid_get_report_cb(uint8_t,uint8_t,hid_report_type_t,uint8_t*,uint16_t);
 int main(void) {
+    ew_settings_load(NULL);
     ew_mode_latch(EW_BUTTON_B,false);
     ew_state.paw_valid=true; ew_state.scroll_valid=true;
     ew_usb_task(); assert(sent==1 && last_id==1 && last_size==EW_GAMEPAD_SIZE);
@@ -46,8 +48,18 @@ int main(void) {
     assert(tud_hid_get_report_cb(0,1,HID_REPORT_TYPE_INPUT,buffer,32)==EW_GAMEPAD_SIZE);
     assert((buffer[10]|buffer[11]<<8)==1984);
     assert(tud_hid_get_report_cb(0,2,HID_REPORT_TYPE_INPUT,buffer,32)==0);
-    unsigned before=sent; ew_mode_latch(0,false); now=50; ew_usb_task(); assert(sent==before);
+    unsigned before=sent; ew_mode_latch(0,false); now=50; ew_usb_task(); assert(sent==before+1 && last_id==4 && last_size==8);
+    assert(last[0]==1 && last[1]==4 && last[4]==3); before=sent;
     ew_mode_latch(EW_BUTTON_Y,false); ew_usb_task(); assert(sent==before);
+    /* A keyboard-only profile enumerates/schedules report 3 without gamepad
+     * or mouse reports. A stalled release must be retried after readiness. */
+    uint32_t *p=ew_settings_live.word+EW_CAL_WORDS+2*EW_PROFILE_WORDS;
+    p[EP_DEVICES]=4; p[EP_ACTIONS+4+1]=0x13; p[EP_ACTIONS+4+2]=2;
+    ew_mode_latch(EW_BUTTON_B,false); mounted=false; ew_usb_task(); mounted=true;
+    now=100; ew_state.buttons=0; ew_usb_task(); assert(last_id==3 && last_size==8 && last[0]==0);
+    now=105; ew_state.buttons=EW_BUTTON_A; ew_usb_task(); assert(last_id==3 && last[0]==2 && last[2]==0x13);
+    now=300; accept=false; before=sent; ew_usb_task(); assert(sent==before);
+    accept=true; ew_usb_task(); assert(last[0]==0 && last[2]==0);
     puts("USB HID scheduling, retry, reconnect, selectors and report requests passed");
     return 0;
 }

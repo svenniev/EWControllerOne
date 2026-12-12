@@ -4,6 +4,7 @@
 #include "ew_sensors.h"
 #include "ew_board_config.h"
 #include "ew_mode.h"
+#include "ew_profiles.h"
 #if EW_ENABLE_PAW3205
 #include "ew_paw.h"
 static ew_paw_t paw;
@@ -111,7 +112,7 @@ static void led_task(uint32_t now) {
     }
     if (led_busy || !ew_due(now, led_at)) return;
     led_at = now+50;
-    ew_led_colors(led_words);
+    ew_led_profile(led_words,ew_profile(ew_profile_slot)+EP_LEDS);
     __HAL_TIM_SET_COUNTER(&htim2, 0);
     __HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_1, 0);
     led_started = now; led_busy = true;
@@ -186,6 +187,10 @@ static uint8_t paw_read(uint8_t reg) {
 static void paw_resync(void) { paw_output(false); paw_clock(false); delay_us(2); paw_clock(true); }
 #endif
 void ew_hw_init(void) {
+    strain.zero=(int32_t)ew_settings_live.word[18]; strain.scale=(int32_t)ew_settings_live.word[19];
+    strain.tared=(ew_settings_live.word[20]&1)!=0; strain.calibrated=(ew_settings_live.word[20]&2)!=0;
+    ew_state.strain_zero=strain.zero; ew_state.strain_scale=strain.scale;
+    ew_state.strain_tared=strain.tared; ew_state.strain_calibrated=strain.calibrated;
     CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
     DWT->CYCCNT = 0; DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
     HAL_GPIO_WritePin(GPIOA, GPIO_PIN_6|GPIO_PIN_7|GPIO_PIN_8|GPIO_PIN_9, GPIO_PIN_SET);

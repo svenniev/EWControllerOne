@@ -17,6 +17,7 @@ uint16_t ew_battery_mv(uint16_t raw, uint16_t vdda_mv);
 uint8_t ew_battery_percent(uint16_t mv);
 
 #define EW_LED_WORDS (1 + 8*24 + 256)
+void ew_led_profile(uint32_t words[EW_LED_WORDS], const uint32_t rgb[8]);
 void ew_led_colors(uint32_t words[EW_LED_WORDS]);
 
 typedef struct { uint32_t until[2], startup_at; uint8_t duty[2], startup; } ew_motors_t;

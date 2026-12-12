@@ -1,7 +1,7 @@
 # Hardware contract and bring-up decisions
 
 The source hardware notes are local `docs/specs/AGENTS.md`. This document keeps
-the operational mapping under version control. Firmware version: 1.3.2, protocol 1.
+the operational mapping under version control. Firmware version: 1.4.0, protocol 1, settings schema 1.
 
 ## MCU and clocks
 
@@ -169,3 +169,14 @@ with the actual optics, trackball surface and mechanical alignment.
 - [TI BQ24075 datasheet](https://www.ti.com/lit/ds/symlink/bq24075.pdf), input limit and status pins.
 - [MagnTek MT6701 datasheet](https://www.magntek.com.cn/upload/pdf/202407/MT6701_Rev.1.8.pdf), I2C angle read.
 - [TinyUSB STM32WB support](https://github.com/hathach/tinyusb/tree/0.18.0/hw/bsp/stm32wb).
+
+
+## Profile storage (1.4.0, awaiting PCB acceptance)
+
+No pin/timer changes. CPU1 code is limited to 0x08000000..0x08077FFF;
+0x08078000..0x0807FFFF holds two 16 KiB settings banks. Radio flash remains
+separate. Explicit saves require diagnostic mode with CPU2 unbooted, flash
+semaphore ownership and PESD clear. Function recovery is physical bit10,
+row2/column2, not the erroneous row2/column0 in the source specification.
+Power-loss and ECC recovery are implemented; actual brownout/flash behaviour,
+BLE bonds, USB enumeration and peripheral mechanics need bench validation.

@@ -77,6 +77,7 @@ target_link_libraries(${CMAKE_PROJECT_NAME}
 include(cmake/tinyusb.cmake)
 set(EW_APP_SOURCES
     App/Src/ew_paw.c App/Src/ew_sensors.c App/Src/ew_app.c App/Src/ew_boot.c
+    App/Src/ew_settings_protocol.c App/Src/ew_profiles.c App/Src/ew_settings_flash.c App/Src/ew_profile_hid.c
     App/Src/ew_core.c App/Src/ew_hw.c App/Src/ew_usb.c
     App/Src/ew_hid.c App/Src/ew_usb_hid.c App/Src/ew_ble.c App/Src/ew_ble_wait.c App/Src/ew_mode.c)
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE ${EW_APP_SOURCES})

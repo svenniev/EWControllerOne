@@ -1,4 +1,4 @@
-# EIKONAL.WORKS Controller One bring-up
+# EIKONAL.WORKS Controller One firmware 1.4.0
 
 Prototype firmware for STM32WB55RGV6, with boot-selected BLE HID, USB HID and
 TinyUSB CDC diagnostics. Hold a selector while powering on or resetting:
@@ -10,16 +10,21 @@ TinyUSB CDC diagnostics. Hold a selector while powering on or resetting:
 | B | USB gamepad + mouse |
 | X | USB gamepad; trackball drives a centring right stick |
 | Y | Original USB CDC assembly/calibration/test mode; BLE off |
+| Function | Permanent diagnostic recovery, regardless of saved profiles |
 
-Hold through the first 80 ms of application startup, then release. Multiple
-selectors use Y > X > B > A; a ghosted matrix enters diagnostics. Modes stay
-latched until reset. USB HID modes have no CDC interface. BLE modes retain CDC
-for diagnostics and USB charging, but emit HID only over BLE. Y keeps protocol
-v1 and all existing commands for the Windows test application.
+These are factory defaults. All five slots are editable; Function always opens
+recovery. Hold through the first 80 ms of application startup, then release.
+Priority is Function > Y > X > B > A; ghosting also chooses diagnostics. CDC is
+now available only in diagnostic mode, not normal BLE mode. Profiles can enable
+any combination of gamepad, mouse and keyboard on USB or BLE.
 
-The loop reads the matrix, battery, analog controls, IMU, scrollwheel, strain
-and PAW3205, and shows eight fixed button-colour LEDs. See [HID modes and mappings](docs/modes.md),
-[BLE details](docs/ble.md), and [validation evidence](docs/validation.md).
+Profiles, LED colours and separate hardware calibration persist only on explicit
+SAVE. Changes activate after reset. See [settings protocol and profile schema](docs/profiles.md),
+[HID layouts and historical mappings](docs/modes.md), [BLE details](docs/ble.md),
+and [validation evidence](docs/validation.md). Firmware 1.4.0 has been flashed and read-back verified on the second prototype.
+USB combined HID, profile persistence and BLE pairing have been verified; see
+the acceptance checklist for remaining physical tests. New boards need one
+explicit settings SAVE in Function recovery to persist private Bluetooth keys.
 
 ## Build and test
 
@@ -41,7 +46,7 @@ CMSIS, and ST WPAN source libraries remain tracked; downloads are ignored.
 
 Outputs: `build/Debug/EWControllerOne.{elf,hex,bin}` and the equivalent Release
 directory. Binary load address: `0x08000000`. The generated linker layout
-reserves 512 KiB for CPU1. BLE requires the matching CPU2 wireless firmware;
+reserves 480 KiB for code and 32 KiB for two recoverable settings banks. BLE requires the matching CPU2 wireless firmware;
 USB diagnostics remain available if CPU2 firmware is missing.
 
 Host tests can also run on another C compiler using:
@@ -77,7 +82,10 @@ The baud rate is informational for USB; it does not limit the data rate.
 ```
 
 Terminate every command with LF (CRLF also accepted). The last command means a
-known 1000 mN load, following an unloaded tare. Calibration is held only in RAM.
+known 1000 mN load, following an unloaded tare. TARE/CAL are RAM-only until
+SETTINGS BEGIN, CAPTURE_STRAIN and SAVE persist them. Hold Function during
+startup to access the COM port. Ordinary image-page flashing preserves settings;
+mass erase does not.
 Reports default to 20 Hz. Missing sensors are reported invalid and retried.
 
 - [Protocol and units](docs/protocol.md)

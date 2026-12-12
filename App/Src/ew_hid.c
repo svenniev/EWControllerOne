@@ -113,7 +113,7 @@ void ew_hid_ble_mouse(const ew_hid_motion_t *m, const ew_state_t *s, uint8_t out
     ew_hid_mouse(m,&input,out);
 }
 
-void ew_hid_gyro_mouse(ew_hid_motion_t *m, const ew_state_t *s, uint32_t now) {
+void ew_hid_gyro_mouse_gain(ew_hid_motion_t *m, const ew_state_t *s, uint32_t now, uint32_t gain) {
     if (!s->imu_valid) {
         m->gyro_clock=false; m->gyro_samples=0;
         memset(m->gyro_bias,0,sizeof(m->gyro_bias));
@@ -146,10 +146,35 @@ void ew_hid_gyro_mouse(ew_hid_motion_t *m, const ew_state_t *s, uint32_t now) {
     for (unsigned i=0;i<2;++i) {
         int32_t rate=(int32_t)s->gyro[axis[i]]-m->gyro_bias[axis[i]]/64;
         if (rate>-66 && rate<66) rate=0;
-        m->gyro_fraction[i]+=(int64_t)rate*(int64_t)dt*12*(i ? 1 : -1);
+        m->gyro_fraction[i]+=(int64_t)rate*(int64_t)dt*gain*(i ? 1 : -1);
         int64_t pixels=m->gyro_fraction[i]/131000;
         m->gyro_fraction[i]%=131000;
         if (i) m->pending_y=clamp(m->pending_y+pixels,INT32_MAX);
         else m->pending_x=clamp(m->pending_x+pixels,INT32_MAX);
     }
 }
+
+void ew_hid_gyro_mouse(ew_hid_motion_t *m, const ew_state_t *s, uint32_t now) {
+    ew_hid_gyro_mouse_gain(m,s,now,12);
+}
+
+/* Standard 6-key array plus modifiers: fits the default BLE ATT MTU (23).
+ * All page-7 keys supported; >6 simultaneous non-modifiers report rollover. */
+const uint8_t ew_hid_keyboard_map[]={
+    0x05,0x01,0x09,0x06,0xA1,0x01,0x85,0x03,
+    0x05,0x07,0x19,0xE0,0x29,0xE7,0x15,0x00,0x25,0x01,
+    0x75,0x01,0x95,0x08,0x81,0x02,
+    0x75,0x08,0x95,0x01,0x81,0x03,
+    0x19,0x00,0x29,0xDD,0x15,0x00,0x26,0xDD,0x00,
+    0x75,0x08,0x95,0x06,0x81,0x00,0xC0
+};
+const uint16_t ew_hid_keyboard_map_size=sizeof(ew_hid_keyboard_map);
+
+/* BLE-mode USB status only. A real HID interface avoids Windows Code 28
+ * for a zero-interface configuration and keeps USB suspend/disconnect events.
+ * Vendor usage cannot inject keyboard, mouse or gamepad input. */
+const uint8_t ew_hid_status_map[]={
+    0x06,0x00,0xFF,0x09,0x01,0xA1,0x01,0x85,0x04,
+    0x09,0x02,0x15,0x00,0x26,0xFF,0x00,0x75,0x08,0x95,0x08,0x81,0x02,0xC0
+};
+const uint16_t ew_hid_status_map_size=sizeof(ew_hid_status_map);

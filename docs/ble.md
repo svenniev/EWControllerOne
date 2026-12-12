@@ -1,3 +1,18 @@
+# BLE profiles in firmware 1.4.0
+
+The pinned CPU2 full stack remains 1.24.0/FUS 2.2.0. Firmware now builds HOGP
+services for each profile's gamepad/mouse/keyboard mask; report IDs 1/2/3 are
+18/6/8 bytes and all fit the default ATT MTU. Device name is profile-controlled.
+All BLE profiles use a static-random identity derived from MCU UID, slot, name
+and layout/revision. See [profiles.md](profiles.md) for exact behaviour.
+
+There is no normal-mode CDC interface in 1.4.0; use Function recovery for edits.
+Saved changes apply after reset. Pair the new identity after a name/layout change;
+mapping changes preserve it. This addresses descriptor identity, but independent
+bond behaviour across profiles still requires hardware tests. No bond database
+is silently erased. Earlier pairing limitations below are historical evidence,
+not an assertion that 1.4.0 has passed Windows pairing tests.
+
 # BLE HID antenna bring-up
 
 The device advertises as **EW Controller One**, using HID over GATT (0x1812)
@@ -134,3 +149,19 @@ HID revision is now 0300. Remove/re-pair the old Windows bond to reload the
 Start/Select usages. See modes.md for conventional button order, corrected
 optical/joystick axes, normal-BLE side-button overrides and Function-held gyro
 mouse. USB/Y raw diagnostic units and matrix numbering are unchanged.
+
+
+## Profiles and independent board identities (1.4.0)
+
+Profiles use a stable static-random address derived from MCU UID, slot, name
+and enabled HID classes. Mapping/calibration edits preserve the identity;
+name/layout edits require a separate host pairing. Each board also has private
+hardware-RNG master keys, with separate AES-derived IR/ER for each identity.
+Using default stack roots caused the second PCB to fail Windows pairing while
+the first PCB was already paired; unique roots resolved this in hardware tests.
+
+Perform one explicit settings SAVE in Function recovery to provision these keys
+on new boards or when upgrading old settings. Check STATUS ble_keys_persisted;
+keys are not in exported profiles. See [profiles.md](profiles.md) for storage,
+migration and recovery details. The second PCB's combined test profile has
+successfully delivered BLE gamepad, mouse and keyboard events on Windows.

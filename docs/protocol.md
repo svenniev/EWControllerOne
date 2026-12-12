@@ -1,3 +1,18 @@
+# Firmware 1.4.0 protocol update
+
+The existing diagnostic protocol below remains v1. INFO reports firmware 1.4.0,
+settings_schema=1, profile_slots=5 and calibration_persistent=true (capability).
+The complete SETTINGS command contract, import/export schema, CRC, errors and
+save/recovery semantics are in [profiles.md](profiles.md). Existing TARE/CAL
+remain immediate RAM operations; CAPTURE_STRAIN stages them for an explicit SAVE.
+Raw ADC/matrix/IMU/PAW telemetry remains unchanged. CDC is exposed only in
+diagnostic mode: hold Function during startup, or select a diagnostic slot
+(default Y). BLE operation no longer exposes CDC. Saved configuration activates
+only after a reset, and settings writes are restricted to CPU2-off diagnostics.
+
+The following describes the compatible legacy diagnostic command/telemetry
+contract. Historical claims of no persistent storage are superseded above.
+
 # Controller One diagnostic protocol v1
 
 BLE HID runs alongside this USB protocol. Additive `ble_*` telemetry fields

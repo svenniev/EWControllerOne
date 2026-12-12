@@ -1,6 +1,8 @@
 #include "ew_app.h"
 #include "ew_board_config.h"
 #include "ew_mode.h"
+#include "ew_profiles.h"
+#include "ew_settings_protocol.h"
 #include "main.h"
 #include "tusb.h"
 #include <stdio.h>
@@ -25,9 +27,11 @@ static void command(char *line) {
     while (p && count < 6) { words[count++] = p; p = strtok(NULL, " "); }
     uint32_t id, value;
     if (p || count < 2 || !ew_u32(words[0], &id)) { reply(0, "syntax"); return; }
+    size_t settings=ew_settings_command(id,count,words,tx,sizeof(tx));
+    if (settings) { tx_len=settings; tx_sent=0; return; }
     if (!strcmp(words[1], "PING") && count == 2) { reply(id, NULL); }
     else if (!strcmp(words[1], "INFO") && count == 2) {
-        tx_len = (size_t)snprintf(tx, sizeof(tx), "{\"type\":\"info\",\"v\":1,\"id\":%lu,\"ok\":true,\"firmware\":\"1.3.2\",\"board\":\"EWControllerOne\",\"report_ms\":%lu,\"sysclk_hz\":%lu,\"calibration_persistent\":false}\n",
+        tx_len = (size_t)snprintf(tx, sizeof(tx), "{\"type\":\"info\",\"v\":1,\"id\":%lu,\"ok\":true,\"firmware\":\"1.4.0\",\"board\":\"EWControllerOne\",\"report_ms\":%lu,\"sysclk_hz\":%lu,\"calibration_persistent\":true,\"settings_schema\":1,\"profile_slots\":5}\n",
             (unsigned long)id, (unsigned long)report_ms, (unsigned long)SystemCoreClock); tx_sent = 0;
     } else if (!strcmp(words[1], "REPORT") && count == 3 && ew_u32(words[2], &value)
                && (value == 0 || (value >= 20 && value <= 1000))) {
@@ -114,7 +118,7 @@ static void report(uint32_t now) {
     tx_len = n > 0 && (size_t)n < sizeof(tx) ? (size_t)n : 0; tx_sent = 0;
 }
 static void session_end(void) {
-    ew_haptic_stop(); connected = false; tx_len = tx_sent = 0;
+    ew_haptic_stop(); ew_settings_cancel(); connected = false; tx_len = tx_sent = 0;
     memset(&input, 0, sizeof(input));
     tud_cdc_write_clear(); tud_cdc_read_flush();
 }
@@ -125,6 +129,7 @@ void tud_cdc_line_state_cb(uint8_t itf, bool dtr, bool rts) {
 void tud_umount_cb(void) { session_end(); }
 void tud_suspend_cb(bool remote_wakeup_en) { (void)remote_wakeup_en; session_end(); }
 void ew_app_init(void) {
+    ew_settings_load(&ew_settings_flash);
     ew_hw_init();
     bool ghost=false;
     uint16_t buttons=ew_hw_boot_buttons(&ghost);
@@ -137,7 +142,7 @@ void ew_app_task(void) {
     uint32_t now = HAL_GetTick();
     ew_hw_task(now);
     ew_usb_task();
-    if (ew_mode_usb_hid()) return;
+    if (ew_mode!=EW_MODE_DIAGNOSTIC) return;
     bool active = tud_cdc_connected() && !tud_suspended();
     if (!active) {
         if (connected) session_end();

@@ -1,8 +1,10 @@
 #include "ew_mode.h"
+#include "ew_profiles.h"
 #include "ew_core.h"
 #include <assert.h>
 #include <stdio.h>
 int main(void) {
+    ew_settings_load(NULL);
     const uint16_t buttons[]={0,EW_BUTTON_A,EW_BUTTON_B,EW_BUTTON_X,EW_BUTTON_Y};
     for (unsigned i=0;i<5;++i) {
         assert(ew_mode_select(buttons[i],false)==(ew_mode_t)i);

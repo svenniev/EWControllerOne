@@ -25,6 +25,17 @@ class AnalogTests(unittest.TestCase):
         self.assertIn('HAL_GPIO_WritePin(GPIOB, GPIO_PIN_15, GPIO_PIN_SET)', hw)
 
 class RegenerationTests(unittest.TestCase):
+    def test_profile_flash_is_reserved_and_recovery_hook_survives(self):
+        linker = (ROOT / 'stm32wb55xx_flash_cm4.ld').read_text()
+        self.assertIn('LENGTH = 480K', linker)
+        flash = (ROOT / 'App/Src/ew_settings_flash.c').read_text()
+        self.assertIn('PWR_CR4_C2BOOT', flash)
+        self.assertIn('CFG_HW_FLASH_SEMID', flash)
+        self.assertIn('ew_mode!=EW_MODE_DIAGNOSTIC', flash)
+        irq = (ROOT / 'Core/Src/stm32wbxx_it.c').read_text()
+        block = irq.split('/* USER CODE BEGIN NonMaskableInt_IRQn 0 */')[1].split('/* USER CODE END NonMaskableInt_IRQn 0 */')[0]
+        self.assertIn('ew_settings_ecc_nmi()', block)
+
     def test_dfu_handoff_restores_flash_interrupts_before_hal(self):
         main = (ROOT / 'Core/Src/main.c').read_text()
         boot = (ROOT / 'App/Src/ew_boot.c').read_text()

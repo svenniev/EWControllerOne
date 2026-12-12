@@ -29,3 +29,5 @@ void ew_hid_mouse(const ew_hid_motion_t *m, const ew_state_t *s, uint8_t out[EW_
 void ew_hid_ble_mouse(const ew_hid_motion_t *m, const ew_state_t *s, uint8_t out[EW_MOUSE_SIZE]);
 void ew_hid_mouse_sent(ew_hid_motion_t *m, const uint8_t report[EW_MOUSE_SIZE]);
 void ew_hid_gyro_mouse(ew_hid_motion_t *m, const ew_state_t *s, uint32_t now);
+
+void ew_hid_gyro_mouse_gain(ew_hid_motion_t *m, const ew_state_t *s, uint32_t now, uint32_t gain);

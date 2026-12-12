@@ -1,26 +1,30 @@
 #include "ew_mode.h"
+#include "ew_profiles.h"
 ew_mode_t ew_mode;
+unsigned ew_profile_slot;
 static uint16_t boot_buttons;
+static char device_name[33];
+static unsigned slot_for(uint16_t buttons) {
+    return buttons&EW_BUTTON_Y ? 4 : buttons&EW_BUTTON_X ? 3 : buttons&EW_BUTTON_B ? 2 : buttons&EW_BUTTON_A ? 1 : 0;
+}
 ew_mode_t ew_mode_select(uint16_t buttons, bool ghost) {
-    if (ghost) return EW_MODE_DIAGNOSTIC;
-    /* Deterministic recovery priority for multiple selectors: Y, X, B, A. */
-    if (buttons&EW_BUTTON_Y) return EW_MODE_DIAGNOSTIC;
-    if (buttons&EW_BUTTON_X) return EW_MODE_USB_GAMEPAD;
-    if (buttons&EW_BUTTON_B) return EW_MODE_USB_COMBO;
-    if (buttons&EW_BUTTON_A) return EW_MODE_BLE_GAMEPAD;
-    return EW_MODE_BLE_COMBO;
+    if (ghost || (buttons&EW_BUTTON_FUNCTION)) return EW_MODE_DIAGNOSTIC;
+    const uint32_t *p=ew_profile(slot_for(buttons));
+    if (!p[EP_TRANSPORT]) return EW_MODE_DIAGNOSTIC;
+    if (p[EP_TRANSPORT]==1) return p[EP_DEVICES]&2 ? EW_MODE_BLE_COMBO : EW_MODE_BLE_GAMEPAD;
+    return p[EP_DEVICES]&2 ? EW_MODE_USB_COMBO : EW_MODE_USB_GAMEPAD;
 }
 void ew_mode_latch(uint16_t buttons, bool ghost) {
-    ew_mode=ew_mode_select(buttons,ghost);
-    boot_buttons=buttons&(EW_BUTTON_A|EW_BUTTON_B|EW_BUTTON_X|EW_BUTTON_Y);
+    ew_profile_slot=slot_for(buttons); ew_mode=ew_mode_select(buttons,ghost);
+    ew_profile_name(ew_profile(ew_profile_slot),device_name);
+    boot_buttons=buttons&(EW_BUTTON_A|EW_BUTTON_B|EW_BUTTON_X|EW_BUTTON_Y|EW_BUTTON_FUNCTION);
 }
-uint16_t ew_mode_buttons(uint16_t buttons) {
-    boot_buttons&=buttons; /* Release each selector before sending it as input. */
-    return buttons&~boot_buttons;
-}
+uint16_t ew_mode_buttons(uint16_t buttons) { boot_buttons&=buttons; return buttons&~boot_buttons; }
 bool ew_mode_ble(void) { return ew_mode<=EW_MODE_BLE_GAMEPAD; }
 bool ew_mode_usb_hid(void) { return ew_mode==EW_MODE_USB_COMBO || ew_mode==EW_MODE_USB_GAMEPAD; }
-bool ew_mode_mouse(void) { return ew_mode==EW_MODE_BLE_COMBO || ew_mode==EW_MODE_USB_COMBO; }
+uint8_t ew_mode_devices(void) { return ew_mode==EW_MODE_DIAGNOSTIC ? 0 : (uint8_t)ew_profile(ew_profile_slot)[EP_DEVICES]; }
+bool ew_mode_mouse(void) { return (ew_mode_devices()&EW_DEVICE_MOUSE)!=0; }
+const char *ew_mode_device_name(void) { return device_name; }
 const char *ew_mode_name(void) {
     static const char *const names[]={"ble_combo","ble_gamepad","usb_combo","usb_gamepad","diagnostic"};
     return names[ew_mode];

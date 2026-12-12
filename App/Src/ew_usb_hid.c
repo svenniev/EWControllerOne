@@ -1,60 +1,58 @@
 #include "main.h"
 #include "ew_app.h"
-#include "ew_hid.h"
+#include "ew_profile_hid.h"
 #include "ew_mode.h"
 #include "tusb.h"
 #include <string.h>
-static ew_hid_motion_t usb_motion;
-static bool usb_connected, mouse_turn;
-static uint32_t usb_report_at;
-static ew_state_t input_snapshot(void) {
-    ew_state_t state=ew_state; state.buttons=ew_mode_buttons(state.buttons); return state;
+static ew_profile_hid_t runtime;
+static bool connected;
+static uint8_t next_id=1;
+static uint32_t report_at, status_at;
+static void status_report(uint8_t out[8]) {
+    out[0]=1; out[1]=4; out[2]=0; out[3]=(uint8_t)ew_profile_slot;
+    out[4]=ew_mode_devices(); out[5]=ew_battery_percent(ew_state.battery_mv);
+    out[6]=ew_state.fault_n; out[7]=ew_state.ble_state;
 }
-uint16_t tud_hid_get_report_cb(uint8_t instance, uint8_t report_id, hid_report_type_t type,
+uint16_t tud_hid_get_report_cb(uint8_t instance, uint8_t id, hid_report_type_t type,
                               uint8_t *buffer, uint16_t requested) {
     (void)instance;
     if (type!=HID_REPORT_TYPE_INPUT) return 0;
-    ew_state_t state=input_snapshot();
-    uint8_t report[EW_GAMEPAD_SIZE]; uint16_t length;
-    if (report_id==1) {
-        if (ew_mode_mouse()) ew_hid_gamepad(&state,report);
-        else {
-            ew_hid_motion_t snapshot=usb_motion;
-            ew_hid_gamepad_stick(&snapshot,&state,HAL_GetTick(),report);
-        }
-        length=EW_GAMEPAD_SIZE;
-    }
-    else if (report_id==2 && ew_mode_mouse()) {
-        ew_hid_motion_t neutral={0}; ew_hid_mouse(&neutral,&state,report); length=EW_MOUSE_SIZE;
-    } else return 0;
+    uint8_t report[EW_HID_MAX_SIZE];
+    unsigned length;
+    if (ew_mode_ble()) { if (id!=4) return 0; status_report(report); length=8; }
+    else length=ew_profile_hid_report(&runtime,id,report);
+    /* GET_REPORT must not replay relative movement or acknowledge a pulse. */
+    if (id==2 && length) memset(report+1,0,EW_MOUSE_SIZE-1);
     if (length>requested) length=requested;
-    memcpy(buffer,report,length); return length;
+    memcpy(buffer,report,length); return (uint16_t)length;
 }
 void tud_hid_set_report_cb(uint8_t instance, uint8_t id, hid_report_type_t type,
                            uint8_t const *buffer, uint16_t length) {
     (void)instance; (void)id; (void)type; (void)buffer; (void)length;
-    /* No output reports are advertised; motor commands remain CDC-only. */
 }
 void ew_usb_task(void) {
+    if (ew_mode_ble()) {
+        uint32_t now=HAL_GetTick();
+        if (tud_mounted() && !tud_suspended() && tud_hid_ready() && ew_due(now,status_at)) {
+            uint8_t report[8]; status_report(report);
+            if (tud_hid_report(4,report,8)) status_at=now+1000;
+        }
+        return;
+    }
     if (!ew_mode_usb_hid()) return;
     if (!tud_mounted() || tud_suspended()) {
-        usb_connected=false; ew_hid_motion_reset(&usb_motion); return;
+        connected=false; ew_profile_hid_reset(&runtime); return;
     }
-    ew_state_t state=input_snapshot();
-    if (!usb_connected) { ew_hid_motion_reset(&usb_motion); usb_connected=true; }
-    ew_hid_motion_update(&usb_motion,&state);
-    uint32_t now=HAL_GetTick();
-    if (!ew_due(now,usb_report_at) || !tud_hid_ready()) return;
-    uint8_t report[EW_GAMEPAD_SIZE];
-    if (mouse_turn && ew_mode_mouse()) {
-        ew_hid_mouse(&usb_motion,&state,report);
-        if (!tud_hid_report(2,report,EW_MOUSE_SIZE)) return;
-        ew_hid_mouse_sent(&usb_motion,report);
-    } else {
-        if (ew_mode_mouse()) ew_hid_gamepad(&state,report);
-        else ew_hid_gamepad_stick(&usb_motion,&state,now,report);
-        if (!tud_hid_report(1,report,EW_GAMEPAD_SIZE)) return;
+    if (!connected) { ew_profile_hid_reset(&runtime); connected=true; next_id=1; }
+    ew_state_t state=ew_state; state.buttons=ew_mode_buttons(state.buttons);
+    uint32_t now=HAL_GetTick(); ew_profile_hid_update(&runtime,&state,now);
+    if (!ew_due(now,report_at) || !tud_hid_ready()) return;
+    uint8_t report[EW_HID_MAX_SIZE]; unsigned length=0;
+    for (unsigned i=0;i<3 && !length;++i) {
+        length=ew_profile_hid_report(&runtime,next_id,report);
+        if (!length) next_id=(uint8_t)(next_id%3+1);
     }
-    mouse_turn=!mouse_turn;
-    usb_report_at=now+(ew_mode_mouse() ? 5 : 10);
+    if (!length || !tud_hid_report(next_id,report,(uint16_t)length)) return;
+    ew_profile_hid_sent(&runtime,next_id,report); next_id=(uint8_t)(next_id%3+1);
+    report_at=now+5;
 }

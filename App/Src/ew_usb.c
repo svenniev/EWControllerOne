@@ -3,6 +3,7 @@
 #include "hw_conf.h"
 #include "ew_mode.h"
 #include "ew_hid.h"
+#include "ew_profile_hid.h"
 #include "tusb.h"
 #include <string.h>
 #include <stdio.h>
@@ -32,23 +33,24 @@ static uint8_t hid_config[]={
     TUD_HID_DESCRIPTOR(0,4,HID_ITF_PROTOCOL_NONE,0,0x81,32,5)
 };
 const uint8_t *tud_descriptor_configuration_cb(uint8_t index) {
-    (void)index; return ew_mode_usb_hid() ? hid_config : config;
+    (void)index; return ew_mode_usb_hid() || ew_mode_ble() ? hid_config : config;
 }
 const uint8_t *tud_hid_descriptor_report_cb(uint8_t instance) {
-    (void)instance; uint16_t length; return ew_hid_descriptor(ew_mode_mouse(),&length);
+    (void)instance; uint16_t length;
+    return ew_mode_ble() ? ew_hid_status_map : ew_hid_profile_descriptor(ew_mode_devices(),&length);
 }
 const uint16_t *tud_descriptor_string_cb(uint8_t index, uint16_t langid) {
     static uint16_t result[64];
-    static char serial[25];
+    static char serial[40];
     const char *s;
     (void)langid;
     if (!index) { result[0] = (TUSB_DESC_STRING << 8) | 4; result[1] = 0x0409; return result; }
     switch (index) {
     case 1: s = "EIKONAL.WORKS"; break;
-    case 2: s = ew_mode_usb_hid() ? "EW Controller One" : "Controller One Bring-up"; break;
+    case 2: s = ew_mode!=EW_MODE_DIAGNOSTIC ? ew_mode_device_name() : "Controller One Settings"; break;
     case 3:
-        snprintf(serial, sizeof(serial), "%08lX%08lX%08lX", (unsigned long)HAL_GetUIDw0(),
-                 (unsigned long)HAL_GetUIDw1(), (unsigned long)HAL_GetUIDw2());
+        snprintf(serial, sizeof(serial), "%08lX%08lX%08lX-%u-%u", (unsigned long)HAL_GetUIDw0(),
+                 (unsigned long)HAL_GetUIDw1(), (unsigned long)HAL_GetUIDw2(),ew_profile_slot,ew_mode_devices());
         s = serial; break;
     case 4: s = ew_mode_usb_hid() ? "Gamepad HID" : "Diagnostics CDC"; break;
     default: return NULL;
@@ -64,10 +66,11 @@ void ew_usb_claim_clock(void) {
     while (HAL_HSEM_FastTake(CFG_HW_CLK48_CONFIG_SEMID) != HAL_OK) {}
 }
 void ew_usb_init(void) {
-    if (ew_mode_usb_hid()) {
+    if (ew_mode_usb_hid() || ew_mode_ble()) {
         device.bDeviceClass=0; device.bDeviceSubClass=0; device.bDeviceProtocol=0;
-        device.idProduct=ew_mode_mouse() ? 0x4012 : 0x4013; device.bcdDevice=0x0300;
-        uint16_t length; (void)ew_hid_descriptor(ew_mode_mouse(),&length);
+        device.idProduct=(uint16_t)(ew_mode_ble() ? 0x4020 : 0x4020+ew_mode_devices()); device.bcdDevice=0x0400;
+        uint16_t length=ew_hid_status_map_size;
+        if (!ew_mode_ble()) (void)ew_hid_profile_descriptor(ew_mode_devices(),&length);
         hid_config[25]=(uint8_t)length; hid_config[26]=(uint8_t)(length>>8);
     }
     GPIO_InitTypeDef gpio = {0};

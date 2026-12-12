@@ -10,7 +10,7 @@ p.add_argument('build', type=Path)
 p.add_argument('--nm', default='arm-none-eabi-nm')
 a = p.parse_args()
 image = (a.build / 'EWControllerOne.bin').read_bytes()
-assert 8 < len(image) <= 512 * 1024
+assert 8 < len(image) <= 480 * 1024
 sp, reset = struct.unpack_from('<II', image)
 assert sp == 0x20030000 and reset & 1
 assert 0x08000000 <= reset - 1 < 0x08000000 + len(image)
@@ -45,7 +45,7 @@ def data(name):
         address=symbols['_sidata'][0]+address-symbols['_sdata'][0]
     start=address-0x08000000
     return image[start:start+sizes[name]]
-for name,expected in [('ew_hid_report_map',{1:144,2:48}),('ew_hid_gamepad_map',{1:144})]:
+for name,expected in [('ew_hid_report_map',{1:144,2:48}),('ew_hid_gamepad_map',{1:144}),('ew_hid_keyboard_map',{3:64}),('ew_hid_status_map',{4:64})]:
     descriptor=data(name)
     bits={}; size=count=report=depth=0; index=0
     while index<len(descriptor):

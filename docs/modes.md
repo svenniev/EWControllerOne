@@ -1,4 +1,18 @@
-# Controller prototype modes (1.3.2)
+# Configurable profiles (1.4.0)
+
+See [profiles.md](profiles.md) for the current startup, mapping and persistence
+contract. Function (physical matrix bit10) always forces diagnostics. Five slots
+retain the defaults below but are editable, including Y. CDC is diagnostic-only;
+BLE mode has no COM port. Profiles may enable keyboard as well as gamepad/mouse.
+Name/layout changes generate a new BLE identity; saved changes need reset.
+Magnetic rotation is mouse-only (the gamepad slider is now neutral). The current
+gamepad and mouse byte layouts remain those documented below; a standard 8-byte
+keyboard input is report ID3. Values now come from the selected profile.
+
+The following records the 1.3.x defaults and hardware validation history, not
+restrictions on the new profile editor. 1.4.0 PCB acceptance is still pending.
+
+## Previous controller prototype modes (1.3.2)
 
 One image contains both the assembly/test firmware and HID profiles. Hold the
 desired face button first, press and release RESET, keep the face button held

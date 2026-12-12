@@ -1,5 +1,6 @@
 #include "ew_app.h"
 #include "ew_mode.h"
+#include "ew_profiles.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -45,6 +46,26 @@ static void feed(const char *s) {
 }
 static void clear_output(void) { output_len=0; output[0]=0; }
 static void expect(const char *s) { assert(strstr(output,s)); }
+static void settings_protocol(void) {
+    clear_output(); feed("100 SETTINGS STATUS\n101 SETTINGS GET SAVED 0 4\n");
+    expect("\"schema\":1"); expect("\"data\":[0,2048,4095,0]");
+    clear_output(); feed("102 SETTINGS SET 37 2000\n"); expect("begin_required");
+    clear_output(); feed("103 SETTINGS BEGIN\n104 SETTINGS BEGIN\n105 SETTINGS SET 37 2000\n106 SETTINGS VALIDATE\n");
+    expect("edit_in_progress"); expect("\"id\":106,\"ok\":true");
+    assert(ew_settings_edit.word[37]==2000 && ew_settings_live.word[37]==1000);
+    clear_output(); feed("107 SETTINGS SAVE 0\n108 SETTINGS SET 0 4000\n109 SETTINGS VALIDATE\n");
+    expect("crc_mismatch"); expect("settings_invalid");
+    clear_output(); feed("110 SETTINGS SET 0 0\n111 SETTINGS GET EDIT 831 2\n"); expect("settings_range_or_view");
+    char save[80]; snprintf(save,sizeof(save),"112 SETTINGS SAVE %lu\n",(unsigned long)ew_settings_crc(&ew_settings_edit));
+    clear_output(); feed(save); expect("\"id\":112,\"ok\":true");
+    assert(ew_settings_persisted && ew_settings_saved.word[37]==2000 && ew_settings_live.word[37]==1000);
+    clear_output(); feed("113 SETTINGS STATUS\n114 SETTINGS BEGIN\n115 SETTINGS DEFAULTS\n"); expect("\"restart_required\":true");
+    assert(ew_settings_editing && ew_settings_edit.word[37]==1000);
+    active=false; pump(2); assert(!ew_settings_editing);
+    active=true; feed("116 SETTINGS BEGIN\n117 SETTINGS ABORT\n"); assert(!ew_settings_editing);
+    ew_settings_load(&ew_settings_flash); assert(ew_settings_live.word[37]==2000);
+    clear_output();
+}
 void tud_cdc_line_state_cb(uint8_t itf, bool dtr, bool rts);
 void tud_suspend_cb(bool remote);
 int main(int argc, char **argv) {
@@ -82,5 +103,6 @@ int main(int argc, char **argv) {
     assert(!strstr(output,"\"id\":18")); expect("\"id\":20,\"ok\":true");
     unsigned old_stops=stops; suspended=true; tud_suspend_cb(false); pump(1);
     assert(stops>old_stops);
+    suspended=false; settings_protocol();
     puts("Application transport tests passed"); return 0;
 }
