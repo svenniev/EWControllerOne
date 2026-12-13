@@ -1,3 +1,8 @@
+> Current firmware 1.5.0 uses **schema 2 / 992 words**. The first 832 words and
+> profile mappings below are unchanged. See [power.md](power.md) for appended
+> display/battery/sleep/motor/IR fields, migration, CRC size and current status.
+> The schema-1 storage sizes below document firmware 1.4.0.
+
 # Firmware 1.4.0 profiles and settings protocol
 
 This is the canonical schema-1 contract for firmware and desktop applications.

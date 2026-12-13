@@ -110,11 +110,13 @@ int main(void) {
     uint32_t boot=UINT32_MAX-499;
     assert(ew_motor_startup_tick(&motors,boot,true,false));
     assert(motors.duty[0]==100 && motors.duty[1]==0);
-    assert(ew_motor_startup_tick(&motors,499,true,false));
+    assert(ew_motor_startup_tick(&motors,boot+249,true,false));
     assert(motors.duty[0]==100 && motors.duty[1]==0);
-    assert(ew_motor_startup_tick(&motors,500,true,false));
+    assert(ew_motor_startup_tick(&motors,boot+250,true,false));
+    assert(!motors.duty[0] && !motors.duty[1]);
+    assert(ew_motor_startup_tick(&motors,boot+500,true,false));
     assert(motors.duty[0]==0 && motors.duty[1]==100);
-    assert(!ew_motor_startup_tick(&motors,1500,true,false));
+    assert(!ew_motor_startup_tick(&motors,boot+750,true,false));
     assert(!motors.duty[0] && !motors.duty[1]);
     assert(!ew_motor_startup_tick(&motors,1600,true,false)); /* One-shot. */
     ew_motor_startup_arm(&motors); ew_motor_startup_tick(&motors,0,true,false);

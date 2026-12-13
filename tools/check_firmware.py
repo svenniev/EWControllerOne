@@ -33,7 +33,9 @@ for name in ('MX_APPE_Init', 'MX_APPE_Process', 'APP_BLE_Init', 'ew_ble_task',
 # STM32WB55 IRQ numbers from CMSIS; check USB and CPU2 transport vectors.
 for name, irq in [('USB_HP_IRQHandler', 19), ('USB_LP_IRQHandler', 20),
                   ('IPCC_C1_RX_IRQHandler', 44), ('IPCC_C1_TX_IRQHandler', 45),
-                  ('RTC_WKUP_IRQHandler', 3)]:
+                  ('RTC_WKUP_IRQHandler', 3), ('EXTI1_IRQHandler',7), ('EXTI2_IRQHandler',8),
+                  ('EXTI4_IRQHandler',10), ('EXTI9_5_IRQHandler',23), ('EXTI15_10_IRQHandler',40),
+                  ('TIM1_TRG_COM_TIM17_IRQHandler',26)]:
     address, kind = symbols[name]
     assert kind == 'T', f'{name} must override weak startup handler'
     vector, = struct.unpack_from('<I', image, 4 * (16 + irq))

@@ -5,6 +5,10 @@
 #include "ew_board_config.h"
 #include "ew_mode.h"
 #include "ew_profiles.h"
+#include "ew_features.h"
+#include "ew_ir.h"
+#include "ew_oled.h"
+#include "ew_power.h"
 #if EW_ENABLE_PAW3205
 #include "ew_paw.h"
 static ew_paw_t paw;
@@ -112,7 +116,11 @@ static void led_task(uint32_t now) {
     }
     if (led_busy || !ew_due(now, led_at)) return;
     led_at = now+50;
-    ew_led_profile(led_words,ew_profile(ew_profile_slot)+EP_LEDS);
+    uint32_t colors[8];
+    for (unsigned i=0;i<8;++i) colors[i]=ew_profile(ew_profile_slot)[EP_LEDS+i];
+    ew_battery_colors(colors,now,ew_state.battery_mv,ew_state.adc_valid,ew_hw_usb_present(),
+        !ew_state.chg_n && !ew_state.nce,!ew_mode_ble() && ew_mode_usb_hid());
+    ew_led_profile(led_words,colors);
     __HAL_TIM_SET_COUNTER(&htim2, 0);
     __HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_1, 0);
     led_started = now; led_busy = true;
@@ -123,9 +131,10 @@ static ew_motors_t motors;
 static bool motor_ready;
 static uint32_t motor_armed_at;
 static void haptic_apply(void) {
-    __HAL_TIM_SET_COMPARE(&htim1, TIM_CHANNEL_2, ew_motor_ccr(motors.duty[0])); /* PB14 left */
-    __HAL_TIM_SET_COMPARE(&htim1, TIM_CHANNEL_1, ew_motor_ccr(motors.duty[1])); /* PB13 right */
-    ew_state.motor_left = motors.duty[0]; ew_state.motor_right = motors.duty[1];
+    __HAL_TIM_SET_COMPARE(&htim1, TIM_CHANNEL_2, ew_motor_ccr(ew_motor_scaled(motors.duty[0],ew_settings_live.word[EG_MOTOR_CAP]))); /* PB14 left */
+    __HAL_TIM_SET_COMPARE(&htim1, TIM_CHANNEL_1, ew_motor_ccr(ew_motor_scaled(motors.duty[1],ew_settings_live.word[EG_MOTOR_CAP]))); /* PB13 right */
+    ew_state.motor_left = ew_motor_scaled(motors.duty[0],ew_settings_live.word[EG_MOTOR_CAP]);
+    ew_state.motor_right = ew_motor_scaled(motors.duty[1],ew_settings_live.word[EG_MOTOR_CAP]);
     ew_state.motor_ccr_left=(uint16_t)__HAL_TIM_GET_COMPARE(&htim1,TIM_CHANNEL_2);
     ew_state.motor_ccr_right=(uint16_t)__HAL_TIM_GET_COMPARE(&htim1,TIM_CHANNEL_1);
     /* IDR samples the pad even in alternate-function mode. At 100% this
@@ -141,7 +150,7 @@ bool ew_haptic_run_duty(unsigned side, uint32_t duration, unsigned duty) {
         tud_cdc_connected() && !tud_suspended(), !HAL_GPIO_ReadPin(GPIOC, GPIO_PIN_12));
     haptic_apply(); return ok;
 }
-void ew_haptic_stop(void) { ew_motor_stop(&motors); haptic_apply(); }
+void ew_haptic_stop(void) { ew_motor_stop(&motors); haptic_apply(); ew_ir_stop(); }
 void ew_haptic_startup_arm(void) {
     motor_armed_at=HAL_GetTick(); ew_motor_startup_arm(&motors);
 }
@@ -187,6 +196,7 @@ static uint8_t paw_read(uint8_t reg) {
 static void paw_resync(void) { paw_output(false); paw_clock(false); delay_us(2); paw_clock(true); }
 #endif
 void ew_hw_init(void) {
+    ew_ir_init(); ew_oled_wake();
     strain.zero=(int32_t)ew_settings_live.word[18]; strain.scale=(int32_t)ew_settings_live.word[19];
     strain.tared=(ew_settings_live.word[20]&1)!=0; strain.calibrated=(ew_settings_live.word[20]&2)!=0;
     ew_state.strain_zero=strain.zero; ew_state.strain_scale=strain.scale;
@@ -229,6 +239,7 @@ void ew_hw_init(void) {
                   HAL_TIMEx_PWMN_Start(&htim1, TIM_CHANNEL_2) == HAL_OK;
 }
 void ew_hw_task(uint32_t now) {
+    if (ew_state.power_state==2) return;
     haptic_task(now);
     matrix_task(now);
     battery_task(now);
@@ -241,8 +252,9 @@ void ew_hw_task(uint32_t now) {
     ew_scroll_task(&scroll_at, &ew_state, now, bus_read);
 #if EW_ENABLE_PAW3205
     ew_state.paw_motion_n = HAL_GPIO_ReadPin(GPIOB, GPIO_PIN_0);
-    ew_paw_task(&paw, &ew_state, now, paw_read, paw_resync);
+    if (!ew_state.ir_busy) ew_paw_task(&paw, &ew_state, now, paw_read, paw_resync);
 #endif
+    ew_ir_task(now); ew_oled_task(now);
     haptic_task(HAL_GetTick()); /* re-check deadlines after bounded bus operations */
 }
 uint16_t ew_hw_boot_buttons(bool *ghost) {
@@ -251,4 +263,66 @@ uint16_t ew_hw_boot_buttons(bool *ghost) {
     while ((uint32_t)(HAL_GetTick()-start)<80) matrix_task(HAL_GetTick());
     *ghost=ew_state.matrix_ghost;
     return ew_state.buttons;
+}
+
+
+bool ew_hw_usb_present(void) { return HAL_GPIO_ReadPin(GPIOB,GPIO_PIN_7)==GPIO_PIN_RESET; }
+static bool imu_wake_setup(void) {
+    if (!ew_state.imu_valid) return false;
+    uint8_t address=ew_state.imu_address, value=0;
+    /* Stop gyro; keep RC oscillator running for MREG1 threshold access. */
+    if (!bus_write(address,0x2B,0) || !bus_write(address,0x2D,0) ||
+        !bus_write(address,0x27,0) || !bus_write(address,0x1F,0x10)) return false;
+    HAL_Delay(1);
+    if (!bus_read(address,0,&value,1) || !(value&8)) return false;
+    if (!bus_write(address,0x79,0)) return false;
+    for (unsigned axis=0;axis<3;++axis) {
+        if (!bus_write(address,0x7A,(uint8_t)(0x4B+axis)) || !bus_write(address,0x7B,16)) return false;
+        HAL_Delay(1); /* MREG writes need >=10 us before any register access. */
+    }
+    if (!bus_write(address,0x21,0x6A) || !bus_write(address,0x06,7) ||
+        !bus_write(address,0x2C,7) || !bus_write(address,0x2E,0) ||
+        !bus_write(address,0x27,2) || !bus_write(address,0x1F,2)) return false;
+    HAL_Delay(1);
+    if (!bus_write(address,0x27,3)) return false; /* OR axes, compare previous sample, WOM on */
+    HAL_Delay(50);
+    return bus_read(address,0x3B,&value,1); /* clear initial latched event */
+}
+void ew_hw_sleep_prepare(void) {
+    ew_haptic_stop();
+    uint32_t start=HAL_GetTick();
+    while (led_busy && HAL_GetTick()-start<6) {}
+    if (led_busy) { HAL_TIM_PWM_Stop_DMA(&htim2,TIM_CHANNEL_1); led_busy=false; }
+    uint32_t black[8]={0}; ew_led_profile(led_words,black);
+    __HAL_TIM_SET_COUNTER(&htim2,0); __HAL_TIM_SET_COMPARE(&htim2,TIM_CHANNEL_1,0);
+    led_busy=true; led_started=HAL_GetTick();
+    ew_state.led_ok=HAL_TIM_PWM_Start_DMA(&htim2,TIM_CHANNEL_1,led_words,EW_LED_WORDS)==HAL_OK;
+    if (!ew_state.led_ok) led_busy=false;
+    start=HAL_GetTick(); while (led_busy && HAL_GetTick()-start<6) {}
+    HAL_TIM_PWM_Stop_DMA(&htim2,TIM_CHANNEL_1); led_busy=false;
+    __HAL_TIM_SET_COMPARE(&htim2,TIM_CHANNEL_1,0);
+    HAL_GPIO_WritePin(GPIOB,GPIO_PIN_13|GPIO_PIN_14,GPIO_PIN_RESET);
+    gpio_config(GPIOB,GPIO_PIN_13|GPIO_PIN_14,GPIO_MODE_OUTPUT_PP,GPIO_NOPULL);
+    __HAL_TIM_DISABLE(&htim1);
+    HAL_GPIO_WritePin(GPIOB,GPIO_PIN_15,GPIO_PIN_RESET);
+    HAL_ADC_Stop(&hadc1); HAL_ADC_DeInit(&hadc1); adc_ready=false; ew_state.adc_valid=false;
+    ew_state.motion_wake_ready=imu_wake_setup(); ew_state.imu_valid=false;
+    ew_state.paw_valid=false; ew_state.scroll_valid=false;
+}
+void ew_hw_sleep_restore(void) {
+    HAL_GPIO_WritePin(GPIOA,GPIO_PIN_6|GPIO_PIN_7|GPIO_PIN_8|GPIO_PIN_9,GPIO_PIN_SET);
+    row=0; matrix_raw=0; buttons=(ew_buttons_t){0}; ew_state.buttons=0; ew_state.matrix_ghost=false;
+    HAL_GPIO_WritePin(GPIOA,rows[0],GPIO_PIN_RESET); scan_at=HAL_GetTick()+1;
+    HAL_GPIO_WritePin(GPIOB,GPIO_PIN_15,GPIO_PIN_SET);
+    adc_ready=HAL_ADC_Init(&hadc1)==HAL_OK && HAL_ADCEx_Calibration_Start(&hadc1,ADC_SINGLE_ENDED)==HAL_OK;
+    adc_at=HAL_GetTick()+10; strain.count=strain.index=0; strain.sum=0; ew_state.strain_ready=false;
+    GPIO_InitTypeDef gpio={0}; gpio.Pin=GPIO_PIN_13|GPIO_PIN_14; gpio.Mode=GPIO_MODE_AF_PP;
+    gpio.Alternate=GPIO_AF1_TIM1; gpio.Speed=GPIO_SPEED_FREQ_LOW; HAL_GPIO_Init(GPIOB,&gpio);
+    __HAL_TIM_ENABLE(&htim1); /* CCR values remain zero; do not repeat startup test. */
+    imu=(ew_imu_t){0}; imu.next=HAL_GetTick()+10;
+    scroll_at=HAL_GetTick()+20; scroll_button=(ew_buttons_t){0}; ew_state.scroll_pressed=false;
+#if EW_ENABLE_PAW3205
+    paw.phase=0; paw.next=HAL_GetTick()+20;
+#endif
+    led_at=HAL_GetTick();
 }

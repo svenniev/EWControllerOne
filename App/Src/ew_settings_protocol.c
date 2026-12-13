@@ -10,8 +10,8 @@ size_t ew_settings_command(uint32_t id, unsigned count, char **w, char *out, siz
     const char *error=NULL; uint32_t offset=0, value=0; unsigned bad=0;
     if (ew_mode!=EW_MODE_DIAGNOSTIC) error="diagnostic_required";
     else if (count==3 && !strcmp(w[2],"STATUS")) {
-        return (size_t)snprintf(out,capacity,"{\"type\":\"settings\",\"v\":1,\"id\":%lu,\"ok\":true,\"schema\":1,\"words\":%u,\"generation\":%lu,\"persisted\":%s,\"editing\":%s,\"ble_keys_persisted\":%s,\"ble_keys_ready\":%s,\"saved_crc\":%lu,\"edit_crc\":%lu,\"active_slot\":%u,\"restart_required\":%s}\n",
-            (unsigned long)id,EW_SETTINGS_WORDS,(unsigned long)ew_settings_generation,
+        return (size_t)snprintf(out,capacity,"{\"type\":\"settings\",\"v\":1,\"id\":%lu,\"ok\":true,\"schema\":2,\"migrated\":%s,\"words\":%u,\"generation\":%lu,\"persisted\":%s,\"editing\":%s,\"ble_keys_persisted\":%s,\"ble_keys_ready\":%s,\"saved_crc\":%lu,\"edit_crc\":%lu,\"active_slot\":%u,\"restart_required\":%s}\n",
+            (unsigned long)id,ew_settings_migrated ? "true" : "false",EW_SETTINGS_WORDS,(unsigned long)ew_settings_generation,
             ew_settings_persisted ? "true" : "false",ew_settings_editing ? "true" : "false",
             ew_ble_keys_persisted ? "true" : "false",ew_ble_keys_ready ? "true" : "false",
             (unsigned long)ew_settings_crc(&ew_settings_saved),(unsigned long)(ew_settings_editing ? ew_settings_crc(&ew_settings_edit) : 0),ew_profile_slot,

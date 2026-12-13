@@ -617,3 +617,42 @@ accessible/fitted, motors have the user-reported hardware fault, and electrical
 brownout/ECC recovery is not inferred from host fault-injection tests. No further
 firmware upload is pending. Debug/Release and host tests passed for the flashed
 image; subsequent changes were test evidence and documentation only.
+
+
+## Sleep/display/battery/IR firmware 1.5.0 (2026-12-12)
+
+Implemented spec005 with confirmed choices: battery-only sleep; GME modules as
+SSD1306-compatible 128x64/128x32 presets; default motor cap50%; charging gauge
+red/orange/yellow/green, filling Y-X-B-A. New global settings use schema2,
+992 words/3968 bytes. Schema1 migrates in RAM with exact legacy field/key
+preservation; explicit SAVE commits the new schema without automatic flash writes.
+
+Validation: nine Python configuration/regeneration checks and ten CTest suites
+pass. Tests include every interrupted-save boundary through the larger payload,
+schema1 migration with/without private keys, invalid new fields, motor startup
+pulse/gap timing and cap, inactivity noise/wraparound, battery indication,
+OLED framebuffer, Samsung/NEC/raw IR packet construction, and existing sensor,
+USB/BLE transport, mapping and command coverage. Both image checks now verify
+all wake and IR IRQ vectors in addition to USB/CPU2 vectors and HID descriptors.
+The existing optional Visual Studio pwsh post-build warning remains nonfatal.
+
+| Build | Bytes | SHA-256 |
+| --- | ---: | --- |
+| Debug | 134812 | `417c1393bf1e57bdc480d1f55782f592972bdf2a179dbe96ecc27df4e443bc7b` |
+| Release | 72970 | `c367198236a9fe8ee964a352586183c192625d7c876e1f307f0c978fb0444e49` |
+
+Release RAM1 usage29640 bytes; shared RAM2664 bytes. CPU1 image fits below the
+480KiB linker limit and preserves the 32KiB settings allocation. USB1 serial
+208F30793831 received the Release image and passed read-back verification.
+Only image sectors0..17 were erased. Public settings banks were backed up
+without reading private keys; the newest valid header/payload is schema1,
+generation4. Evidence: build/sleep-pre-bank*.bin, sleep-original-settings.json,
+sleep-150-final-flash.log (ignored local artifacts). No CPU2 update was needed.
+
+A review caught stale TinyUSB mounted state as an unsuitable battery-only sleep
+guard; the final image uses physical BQ24075 PGOOD for USB presence. Actual
+startup/migration, battery sleep/wake, OLED and IR acceptance await the user
+returning the board from DFU. The device was last observed in DFU, not running
+the application; do not infer those hardware results from flash verification.
+Desktop handoff: docs/specs/DesktopAppDisplayAndBattery.md (ignored spec folder),
+with tracked reference docs/power.md. git diff --check passes.

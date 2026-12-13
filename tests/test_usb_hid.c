@@ -49,7 +49,7 @@ int main(void) {
     assert((buffer[10]|buffer[11]<<8)==1984);
     assert(tud_hid_get_report_cb(0,2,HID_REPORT_TYPE_INPUT,buffer,32)==0);
     unsigned before=sent; ew_mode_latch(0,false); now=50; ew_usb_task(); assert(sent==before+1 && last_id==4 && last_size==8);
-    assert(last[0]==1 && last[1]==4 && last[4]==3); before=sent;
+    assert(last[0]==1 && last[1]==5 && last[4]==3); before=sent;
     ew_mode_latch(EW_BUTTON_Y,false); ew_usb_task(); assert(sent==before);
     /* A keyboard-only profile enumerates/schedules report 3 without gamepad
      * or mouse reports. A stalled release must be retried after readiness. */

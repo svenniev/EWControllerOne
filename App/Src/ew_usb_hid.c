@@ -9,7 +9,7 @@ static bool connected;
 static uint8_t next_id=1;
 static uint32_t report_at, status_at;
 static void status_report(uint8_t out[8]) {
-    out[0]=1; out[1]=4; out[2]=0; out[3]=(uint8_t)ew_profile_slot;
+    out[0]=1; out[1]=5; out[2]=0; out[3]=(uint8_t)ew_profile_slot;
     out[4]=ew_mode_devices(); out[5]=ew_battery_percent(ew_state.battery_mv);
     out[6]=ew_state.fault_n; out[7]=ew_state.ble_state;
 }

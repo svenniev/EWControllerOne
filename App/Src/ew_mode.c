@@ -19,7 +19,15 @@ void ew_mode_latch(uint16_t buttons, bool ghost) {
     ew_profile_name(ew_profile(ew_profile_slot),device_name);
     boot_buttons=buttons&(EW_BUTTON_A|EW_BUTTON_B|EW_BUTTON_X|EW_BUTTON_Y|EW_BUTTON_FUNCTION);
 }
-uint16_t ew_mode_buttons(uint16_t buttons) { boot_buttons&=buttons; return buttons&~boot_buttons; }
+uint16_t ew_mode_buttons(uint16_t buttons) {
+    boot_buttons&=buttons; buttons&=(uint16_t)~boot_buttons;
+    uint16_t consumed=0;
+    if (buttons&EW_BUTTON_FUNCTION) for(unsigned i=0;i<2;++i) {
+        uint16_t trigger=(uint16_t)(1u<<(i ? 7 : 3));
+        if ((buttons&trigger) && ew_settings_live.word[EG_IR+i*EW_IR_WORDS+EI_PROTOCOL]) consumed|=trigger|EW_BUTTON_FUNCTION;
+    }
+    return buttons&~consumed;
+}
 bool ew_mode_ble(void) { return ew_mode<=EW_MODE_BLE_GAMEPAD; }
 bool ew_mode_usb_hid(void) { return ew_mode==EW_MODE_USB_COMBO || ew_mode==EW_MODE_USB_GAMEPAD; }
 uint8_t ew_mode_devices(void) { return ew_mode==EW_MODE_DIAGNOSTIC ? 0 : (uint8_t)ew_profile(ew_profile_slot)[EP_DEVICES]; }

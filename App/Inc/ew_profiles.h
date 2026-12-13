@@ -4,11 +4,18 @@
 #include <stdint.h>
 
 /* Versioned wire format: uint32 little-endian words, never native structs. */
-#define EW_SETTINGS_SCHEMA 1u
+#define EW_SETTINGS_SCHEMA 2u
 #define EW_PROFILE_COUNT 5u
 #define EW_PROFILE_WORDS 160u
 #define EW_CAL_WORDS 32u
-#define EW_SETTINGS_WORDS (EW_CAL_WORDS + EW_PROFILE_COUNT*EW_PROFILE_WORDS)
+#define EW_LEGACY_WORDS (EW_CAL_WORDS + EW_PROFILE_COUNT*EW_PROFILE_WORDS)
+#define EW_SETTINGS_WORDS (EW_LEGACY_WORDS + 160u)
+/* Global hardware settings appended without moving any profile field. */
+enum { EG_OLED=832, EG_WIDTH, EG_HEIGHT, EG_ADDRESS, EG_SLEEP_SECONDS,
+       EG_BAT_LOW, EG_BAT_CRITICAL, EG_MOTOR_CAP, EG_RESERVED=840, EG_IR=848 };
+#define EW_IR_WORDS 72u
+enum { EI_PROTOCOL, EI_CODE, EI_REPEATS, EI_GAP_MS, EI_LENGTH, EI_CARRIER, EI_PULSES=8 };
+extern bool ew_settings_migrated;
 #define EW_SETTINGS_BYTES (EW_SETTINGS_WORDS*4u)
 #define EW_SETTINGS_BANK_SIZE 16384u
 #define EW_SETTINGS_BASE 0x08078000u

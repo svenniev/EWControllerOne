@@ -149,3 +149,26 @@ Final state: original settings restored and verified after reset (generation 4,
 CRC 4163089869); persistent private keys retained; default EW Controller One
 paired with healthy gamepad/mouse and live reports. Temporary test pairing
 removed. Board left in Function diagnostics on COM5 for desktop development.
+
+
+## 1.5.0 sleep/display/battery/IR acceptance (2026-12-12)
+
+- [x] Debug/Release and image checks; nine Python checks and ten host suites pass.
+- [x] USB1 device 208F30793831: image-page download and read-back verification.
+- [x] Public settings records backed up before upload; private key region untouched.
+- [ ] Function CDC startup reports 1.5.0 / schema2 / 992 words; exact original
+      calibration/profiles preserved, explicit migration save and reset verified.
+- [ ] Observe 50%-capped left 250 ms, off 250 ms, right 250 ms; fault/STOP cancels.
+- [ ] Battery-only inactivity sleep: LEDs off, PB15 low, BLE disconnected/no advertising.
+- [ ] Button wake and IMU wake separately; USB insertion wake; repeated cycles and
+      BLE bond recovery, sensor validity/clock/LED checks after wake.
+- [ ] Missing IMU still permits matrix/USB wake; measure actual supply current.
+- [ ] Low/critical voltage indication, 2 Hz orange/red D-pad, 50% peak intensity.
+- [ ] Charging gauge Y-X-B-A with red/orange/yellow/green; USB HID keeps profile LEDs.
+- [ ] OLED configured/absent/NACK cases, battery icon and percent, sleep/wake display.
+- [ ] Scope PD0 carrier/envelope; Samsung TV response, second custom IR slot,
+      full-frame repeats, held-key one-shot, HID suppression and STOP cancellation.
+- [ ] Restore any temporary test settings and verify after reset.
+
+Host tests do not establish STOP current, sensor wake interrupts, display
+illumination, IR carrier timing/TV response, or actual motor duty at the pads.

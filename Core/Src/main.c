@@ -21,6 +21,7 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include "ew_power.h"
 #include "ew_app.h"
 #include "ew_ble.h"
 
@@ -150,6 +151,7 @@ int main(void)
     /* USER CODE BEGIN 3 */
     ew_app_task();
     ew_ble_task();
+    ew_power_task();
   }
   /* USER CODE END 3 */
 }

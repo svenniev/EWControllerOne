@@ -78,6 +78,19 @@ class RegenerationTests(unittest.TestCase):
                 self.assertIn(f'hdma_tim2_ch1.Init.{field} = {value};', msp)
                 self.assertIn(f'Dma.TIM2_CH1.1.{field}={value}', ioc)
 
+    def test_sleep_power_and_ir_resources(self):
+        power = (ROOT / 'App/Src/ew_power.c').read_text()
+        self.assertIn('bool usb=ew_hw_usb_present();', power)
+        self.assertIn('PWR_EnterStopMode(); PWR_ExitStopMode();', power)
+        lowpower = (ROOT / 'Core/Src/stm32_lpm_if.c').read_text()
+        for suffix in ('1', '2'):
+            block = lowpower.split(f'/* USER CODE BEGIN ExitLowPower_{suffix} */')[1].split(f'/* USER CODE END ExitLowPower_{suffix} */')[0]
+            self.assertIn('ew_power_clock_restore()', block)
+        ioc = (ROOT / 'CubeMX.ioc').read_text()
+        self.assertIn('Dma.TIM16_UP.2.Instance=DMA1_Channel2', ioc)
+        self.assertIn('Dma.TIM16_CH1.3.Instance=DMA1_Channel3', ioc)
+        self.assertIn('TIM17.Prescaler=63', ioc)
+
     def test_timer_polarity_and_ioc(self):
         main = (ROOT / 'Core/Src/main.c').read_text()
         timer = main[main.index('static void MX_TIM1_Init(void)\n{'):main.index('static void MX_TIM2_Init(void)\n{')]

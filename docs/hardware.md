@@ -180,3 +180,28 @@ semaphore ownership and PESD clear. Function recovery is physical bit10,
 row2/column2, not the erroneous row2/column0 in the source specification.
 Power-loss and ECC recovery are implemented; actual brownout/flash behaviour,
 BLE bonds, USB enumeration and peripheral mechanics need bench validation.
+
+
+## Sleep/display/IR resources (1.5.0)
+
+App-owned runtime configuration reserves TIM16 UP DMA1 channel2 and TIM16 CH1
+DMA1 channel3 for constant word transfers to GPIOD BSRR, setting/resetting PD0
+at the carrier edges. TIM17 runs at 1 MHz with one-shot envelope interrupts;
+its IRQ is TIM1_TRG_COM_TIM17. CubeMX.ioc reserves these timer/DMA resources.
+Application code owns their lifecycle and BSRR destinations; generated timer
+DMA helpers must not start them independently. Existing TIM1 haptics, TIM2 LED
+DMA1 channel1 and ADC DMA1 channel5 assignments remain unchanged.
+
+Sleep GPIO routing is dynamic: all PA6..9 open-drain rows low; PC4/PC5/PB2/PB10
+column EXTI falling; IMU PC1 EXTI rising; BQ PGOOD PB7 EXTI falling for USB wake.
+These EXTI routes are enabled only during sleep preparation, then restored to
+polled inputs. PC2 is not used as a wake EXTI because PB2 needs line2. PB15 low
+disconnects potentiometer ground; ADC is deinitialized until wake. Motor pins
+PB13/PB14 are forced low outputs in sleep and restored to AF1 with zero CCRs.
+ST's power hooks handle RCC/STOP semaphores; USER CODE restores the application's
+64 MHz PLL and 48 MHz USB/ADC clock before interrupts resume.
+
+OLED supports configured 7-bit 0x3C/0x3D only; no automatic scan. GME module
+presets use SSD1306-compatible commands by user confirmation. Display absence
+is optional and cannot block diagnostics. The user reports repairing the motor
+hardware on 2026-12-12; the new startup sequence still requires observation.

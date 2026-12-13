@@ -5,6 +5,8 @@ ew_settings_t ew_settings_live, ew_settings_saved, ew_settings_edit;
 bool ew_settings_editing, ew_settings_persisted;
 uint32_t ew_settings_generation;
 static int current_bank=-1;
+bool ew_settings_migrated;
+typedef char ew_settings_must_not_overlap_keys[(24+EW_SETTINGS_BYTES<=4096) ? 1 : -1];
 uint8_t ew_ble_master_keys[32];
 bool ew_ble_keys_ready, ew_ble_keys_persisted;
 #define KEY_OFFSET 4096u
@@ -42,6 +44,14 @@ void ew_settings_defaults(ew_settings_t *s) {
     for (unsigned i=0;i<4;++i) { s->word[i*4+1]=2048; s->word[i*4+2]=4095; }
     s->word[16]=4095; s->word[17]=0;
     static const unsigned physical[]={1,5,9,13,14,11,7,3,2,6,15,16,0,8,12,4,10};
+    s->word[EG_WIDTH]=128; s->word[EG_HEIGHT]=64; s->word[EG_ADDRESS]=0x3C;
+    s->word[EG_SLEEP_SECONDS]=90; s->word[EG_BAT_LOW]=3500; s->word[EG_BAT_CRITICAL]=3300;
+    s->word[EG_MOTOR_CAP]=50;
+    for (unsigned slot=0;slot<2;++slot) {
+        uint32_t *ir=s->word+EG_IR+slot*EW_IR_WORDS;
+        ir[EI_REPEATS]=1; ir[EI_GAP_MS]=45; ir[EI_CARRIER]=38000;
+    }
+    s->word[EG_IR+EI_PROTOCOL]=1; s->word[EG_IR+EI_CODE]=0xE0E040BF;
     const char *name="EW Controller One";
     for (unsigned slot=0;slot<5;++slot) {
         uint32_t *p=s->word+EW_CAL_WORDS+slot*EW_PROFILE_WORDS;
@@ -103,19 +113,49 @@ bool ew_settings_validate(const ew_settings_t *s, unsigned *bad) {
         }
         for (unsigned i=136;i<160;++i) REQUIRE(p[i]==0,base+i);
     }
+    REQUIRE(s->word[EG_OLED]<=4,EG_OLED);
+    REQUIRE(s->word[EG_WIDTH]==128,EG_WIDTH);
+    REQUIRE(s->word[EG_HEIGHT]==32 || s->word[EG_HEIGHT]==64,EG_HEIGHT);
+    REQUIRE(s->word[EG_OLED]!=3 || s->word[EG_HEIGHT]==64,EG_HEIGHT);
+    REQUIRE(s->word[EG_OLED]!=4 || s->word[EG_HEIGHT]==32,EG_HEIGHT);
+    REQUIRE(s->word[EG_ADDRESS]==0x3C || s->word[EG_ADDRESS]==0x3D,EG_ADDRESS);
+    REQUIRE(s->word[EG_SLEEP_SECONDS]<=86400,EG_SLEEP_SECONDS); /* zero disables */
+    REQUIRE(s->word[EG_BAT_CRITICAL]>=2800 && s->word[EG_BAT_LOW]<=4200 &&
+            s->word[EG_BAT_CRITICAL]<s->word[EG_BAT_LOW],EG_BAT_LOW);
+    REQUIRE(s->word[EG_MOTOR_CAP]<=100,EG_MOTOR_CAP); /* zero disables motors */
+    for (unsigned i=EG_RESERVED;i<EG_IR;++i) REQUIRE(!s->word[i],i);
+    for (unsigned slot=0;slot<2;++slot) {
+        unsigned b=EG_IR+slot*EW_IR_WORDS; const uint32_t *ir=s->word+b;
+        REQUIRE(ir[EI_PROTOCOL]<=3,b);
+        REQUIRE(ir[EI_REPEATS]>=1 && ir[EI_REPEATS]<=4,b+EI_REPEATS);
+        REQUIRE(ir[EI_GAP_MS]>=20 && ir[EI_GAP_MS]<=500,b+EI_GAP_MS);
+        REQUIRE(ir[EI_CARRIER]>=30000 && ir[EI_CARRIER]<=56000,b+EI_CARRIER);
+        unsigned n=ir[EI_LENGTH]; REQUIRE(n<=63,b+EI_LENGTH);
+        REQUIRE(ir[EI_PROTOCOL]==3 ? n && (n&1) : !n,b+EI_LENGTH);
+        REQUIRE(!ir[6] && !ir[7],b+6); uint32_t total=0;
+        for (unsigned i=0;i<64;++i) {
+            uint32_t pulse=ir[EI_PULSES+i];
+            REQUIRE(i<n ? pulse>=100 && pulse<=20000 : !pulse,b+EI_PULSES+i);
+            total+=pulse;
+        }
+        REQUIRE(total<=200000,b+EI_LENGTH);
+    }
     return true;
 #undef REQUIRE
 }
 /* Each bank has a 24-byte header, payload, unused space and a final 8-byte
  * commit. Write the inactive bank and commit last; never erase the old bank. */
-static bool read_bank(const ew_settings_io_t *io, unsigned bank, ew_settings_t *s, uint32_t *generation, uint8_t keys[32], bool *has_keys) {
+static bool read_bank(const ew_settings_io_t *io, unsigned bank, ew_settings_t *s, uint32_t *generation, uint8_t keys[32], bool *has_keys, bool *migrated) {
     uint8_t h[24], commit[8], data[8]; uint32_t base=bank*EW_SETTINGS_BANK_SIZE;
     if (!io || !io->read(base,h,24) || !io->read(base+EW_SETTINGS_BANK_SIZE-8,commit,8)) return false;
-    if ((get32(h)!=0x45575034 && get32(h)!=0x45575035) || get32(h+4)!=EW_SETTINGS_SCHEMA || get32(h+8)!=EW_SETTINGS_BYTES ||
+    if ((get32(h)!=0x45575034 && get32(h)!=0x45575035) || !((get32(h+4)==1 && get32(h+8)==EW_LEGACY_WORDS*4) ||
+        (get32(h+4)==EW_SETTINGS_SCHEMA && get32(h+8)==EW_SETTINGS_BYTES)) ||
         get32(h+20)!=ew_crc32(h,20) || get32(commit)!=0x434F4D54 || get32(commit+4)!=~get32(h+12)) return false;
-    for (unsigned i=0;i<EW_SETTINGS_WORDS;i+=2) {
+    ew_settings_defaults(s); uint32_t payload_crc=UINT32_MAX;
+    for (unsigned i=0;i<get32(h+8)/4;i+=2) {
         if (!io->read(base+24+i*4,data,8)) return false;
         s->word[i]=get32(data); s->word[i+1]=get32(data+4);
+        for (unsigned j=0;j<8;++j) payload_crc=crc_byte(payload_crc,data[j]);
     }
     *generation=get32(h+12); *has_keys=false;
     if (get32(h)==0x45575035) {
@@ -124,16 +164,17 @@ static bool read_bank(const ew_settings_io_t *io, unsigned bank, ew_settings_t *
             get32(record+4)!=1 || get32(record+40)!=ew_crc32(record,40) || get32(record+44)!=0) return false;
         memcpy(keys,record+8,32); *has_keys=true;
     }
-    return ew_settings_crc(s)==get32(h+16) && ew_settings_validate(s,NULL);
+    *migrated=get32(h+4)!=EW_SETTINGS_SCHEMA;
+    return ~payload_crc==get32(h+16) && ew_settings_validate(s,NULL);
 }
 void ew_settings_load(const ew_settings_io_t *io) {
-    ew_settings_defaults(&ew_settings_saved); current_bank=-1; ew_settings_generation=0;
+    ew_settings_defaults(&ew_settings_saved); current_bank=-1; ew_settings_generation=0; ew_settings_migrated=false;
     memset(ew_ble_master_keys,0,sizeof(ew_ble_master_keys)); ew_ble_keys_ready=ew_ble_keys_persisted=false;
     for (unsigned bank=0;bank<2;++bank) {
-        uint32_t generation; uint8_t keys[32]; bool has_keys;
-        if (read_bank(io,bank,&ew_settings_edit,&generation,keys,&has_keys) &&
+        uint32_t generation; uint8_t keys[32]; bool has_keys, migrated;
+        if (read_bank(io,bank,&ew_settings_edit,&generation,keys,&has_keys,&migrated) &&
             (current_bank<0 || (generation-ew_settings_generation!=0 && generation-ew_settings_generation<0x80000000u))) {
-            ew_settings_saved=ew_settings_edit; current_bank=(int)bank; ew_settings_generation=generation;
+            ew_settings_migrated=migrated; ew_settings_saved=ew_settings_edit; current_bank=(int)bank; ew_settings_generation=generation;
             ew_ble_keys_ready=ew_ble_keys_persisted=has_keys;
             if (has_keys) memcpy(ew_ble_master_keys,keys,32);
         }
@@ -145,7 +186,7 @@ void ew_settings_begin(void) { ew_settings_edit=ew_settings_saved; ew_settings_e
 void ew_settings_cancel(void) { memset(&ew_settings_edit,0,sizeof(ew_settings_edit)); ew_settings_editing=false; }
 bool ew_settings_save(const ew_settings_io_t *io, uint32_t expected_crc) {
     if (!ew_settings_editing || !ew_settings_validate(&ew_settings_edit,NULL) || expected_crc!=ew_settings_crc(&ew_settings_edit) || !io || !ew_ble_keys_ready) return false;
-    if (ew_settings_persisted && ew_ble_keys_persisted && !memcmp(&ew_settings_saved,&ew_settings_edit,sizeof(ew_settings_saved))) { ew_settings_cancel(); return true; }
+    if (ew_settings_persisted && !ew_settings_migrated && ew_ble_keys_persisted && !memcmp(&ew_settings_saved,&ew_settings_edit,sizeof(ew_settings_saved))) { ew_settings_cancel(); return true; }
     unsigned bank=current_bank==0 ? 1 : 0; uint32_t base=bank*EW_SETTINGS_BANK_SIZE, generation=ew_settings_generation+1;
     uint8_t h[24], data[8], verify[8];
     put32(h,0x45575035); put32(h+4,EW_SETTINGS_SCHEMA); put32(h+8,EW_SETTINGS_BYTES);
@@ -164,7 +205,7 @@ bool ew_settings_save(const ew_settings_io_t *io, uint32_t expected_crc) {
     if (!io->program(base+EW_SETTINGS_BANK_SIZE-8,data) ||
         !io->read(base+EW_SETTINGS_BANK_SIZE-8,verify,8) || memcmp(data,verify,8)) return false;
     ew_settings_saved=ew_settings_edit; ew_settings_generation=generation; current_bank=(int)bank;
-    ew_settings_persisted=true; ew_ble_keys_persisted=true; ew_settings_cancel(); return true; /* Live changes only at reset. */
+    ew_settings_persisted=true; ew_settings_migrated=false; ew_ble_keys_persisted=true; ew_settings_cancel(); return true; /* Live changes only at reset. */
 }
 uint16_t ew_calibrated_axis(unsigned channel, uint16_t raw) {
     const uint32_t *a=ew_settings_live.word+(channel<4 ? channel : 0)*4;

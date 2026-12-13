@@ -16,7 +16,8 @@ electrical correctness; keep the PCB acceptance checklist current.
 
 Motor outputs default off, have bounded command durations, stop on fault
 or USB disconnect, and never exceed 100% duty (spec 003, confirmed 2026-12-06).
-Legacy bring-up commands use 10%; an optional duty argument allows 1..100%.
-An authorized startup self-test runs left then right for 1 second each at 100%,
+Legacy bring-up commands request 10%; an optional intensity argument allows
+1..100%, scaled by the global duty cap (default 50%, spec 005). The startup test
+runs left for 250 ms, pauses 250 ms, then right for 250 ms at capped full intensity,
 without requiring a host connection; fault/STOP/disconnect cancels it.
 Do not auto-flash hardware. Ignore downloads and build artifacts; pin dependencies.

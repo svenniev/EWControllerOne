@@ -23,7 +23,7 @@ static uint32_t battery_at, link_check_at;
 static bool store_database;
 static uint16_t connection=NO_CONNECTION;
 static bool advertising_needed, security_needed, suspended, ready;
-static bool restore_subscriptions, rebond_needed;
+static bool restore_subscriptions, rebond_needed, sleep_requested, disconnect_sent;
 static uint32_t next_report, security_at;
 static ew_profile_hid_t motion;
 
@@ -225,6 +225,23 @@ static void advertise(void) {
         length+1,name,sizeof(services),services,0,0));
     advertising_needed=false; ew_state.ble_state=2; ew_state.ble_error=0;
 }
+bool ew_ble_sleep(bool enable) {
+    if (!ew_mode_ble()) return true;
+    sleep_requested=enable;
+    if (!enable) { disconnect_sent=false; if (ready && connection==NO_CONNECTION) advertising_needed=true; return true; }
+    if (!ready) return true; /* missing CPU2 must not prevent button sleep */
+    if (connection!=NO_CONNECTION) {
+        if (!disconnect_sent) { uint8_t result=aci_gap_terminate(connection,0x13); disconnect_sent=!result; if (result) ew_state.ble_error=result; }
+        return false;
+    }
+    disconnect_sent=false;
+    if (ew_state.ble_state==2) {
+        uint8_t result=aci_gap_set_non_discoverable(); if (result) { ew_state.ble_error=result; return false; }
+    }
+    advertising_needed=false;
+    if (store_database) { store_database=false; (void)aci_gatt_store_db(); }
+    ew_state.ble_state=6; ew_profile_hid_reset(&motion); return true;
+}
 void ew_ble_task(void) {
     if (!ew_mode_ble()) return;
     uint32_t now=HAL_GetTick();
@@ -232,6 +249,7 @@ void ew_ble_task(void) {
         if (!ew_state.ble_state && now>5000) ew_state.ble_state=5;
         return;
     }
+    if (sleep_requested) return;
     if (advertising_needed && ew_state.ble_state!=4) advertise();
     if (ew_due(now,battery_at)) {
         battery_at=now+1000;

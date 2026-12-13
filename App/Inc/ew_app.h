@@ -17,6 +17,10 @@ typedef struct {
     uint16_t motor_ccr_left, motor_ccr_right;
     uint8_t ble_state, ble_error, ble_stage, ble_encrypted, ble_subscribed;
     uint32_t ble_reports;
+    bool oled_active, ir_ready, ir_busy, motion_wake_ready;
+    uint8_t power_state, wake_reason;
+    uint32_t oled_errors, ir_frames, ir_errors, sleep_count, wake_count;
+    uint32_t idle_ms;
 } ew_state_t;
 extern ew_state_t ew_state;
 void ew_boot_prepare(void);

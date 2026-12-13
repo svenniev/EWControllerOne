@@ -1,3 +1,7 @@
+> Firmware 1.5.0 retains JSON framing v1 but uses settings schema 2 (992 words).
+> See [power.md](power.md) for added fields, motor intensity scaling and the
+> larger diagnostic receive buffer. Legacy report fields remain available.
+
 # Firmware 1.4.0 protocol update
 
 The existing diagnostic protocol below remains v1. INFO reports firmware 1.4.0,

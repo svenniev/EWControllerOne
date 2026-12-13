@@ -48,14 +48,14 @@ static void clear_output(void) { output_len=0; output[0]=0; }
 static void expect(const char *s) { assert(strstr(output,s)); }
 static void settings_protocol(void) {
     clear_output(); feed("100 SETTINGS STATUS\n101 SETTINGS GET SAVED 0 4\n");
-    expect("\"schema\":1"); expect("\"data\":[0,2048,4095,0]");
+    expect("\"schema\":2"); expect("\"data\":[0,2048,4095,0]");
     clear_output(); feed("102 SETTINGS SET 37 2000\n"); expect("begin_required");
     clear_output(); feed("103 SETTINGS BEGIN\n104 SETTINGS BEGIN\n105 SETTINGS SET 37 2000\n106 SETTINGS VALIDATE\n");
     expect("edit_in_progress"); expect("\"id\":106,\"ok\":true");
     assert(ew_settings_edit.word[37]==2000 && ew_settings_live.word[37]==1000);
     clear_output(); feed("107 SETTINGS SAVE 0\n108 SETTINGS SET 0 4000\n109 SETTINGS VALIDATE\n");
     expect("crc_mismatch"); expect("settings_invalid");
-    clear_output(); feed("110 SETTINGS SET 0 0\n111 SETTINGS GET EDIT 831 2\n"); expect("settings_range_or_view");
+    clear_output(); feed("110 SETTINGS SET 0 0\n111 SETTINGS GET EDIT 991 2\n"); expect("settings_range_or_view");
     char save[80]; snprintf(save,sizeof(save),"112 SETTINGS SAVE %lu\n",(unsigned long)ew_settings_crc(&ew_settings_edit));
     clear_output(); feed(save); expect("\"id\":112,\"ok\":true");
     assert(ew_settings_persisted && ew_settings_saved.word[37]==2000 && ew_settings_live.word[37]==1000);

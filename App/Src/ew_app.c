@@ -12,7 +12,7 @@ static ew_line_t input;
 static uint32_t report_at, sequence, dropped;
 static uint32_t report_ms = 50;
 /* One pending frame. Never interleave a reply with a partially transmitted report. */
-static char tx[1536];
+static char tx[2048];
 static size_t tx_len, tx_sent;
 static bool connected;
 
@@ -31,7 +31,7 @@ static void command(char *line) {
     if (settings) { tx_len=settings; tx_sent=0; return; }
     if (!strcmp(words[1], "PING") && count == 2) { reply(id, NULL); }
     else if (!strcmp(words[1], "INFO") && count == 2) {
-        tx_len = (size_t)snprintf(tx, sizeof(tx), "{\"type\":\"info\",\"v\":1,\"id\":%lu,\"ok\":true,\"firmware\":\"1.4.0\",\"board\":\"EWControllerOne\",\"report_ms\":%lu,\"sysclk_hz\":%lu,\"calibration_persistent\":true,\"settings_schema\":1,\"profile_slots\":5}\n",
+        tx_len = (size_t)snprintf(tx, sizeof(tx), "{\"type\":\"info\",\"v\":1,\"id\":%lu,\"ok\":true,\"firmware\":\"1.5.0\",\"board\":\"EWControllerOne\",\"report_ms\":%lu,\"sysclk_hz\":%lu,\"calibration_persistent\":true,\"settings_schema\":2,\"profile_slots\":5}\n",
             (unsigned long)id, (unsigned long)report_ms, (unsigned long)SystemCoreClock); tx_sent = 0;
     } else if (!strcmp(words[1], "REPORT") && count == 3 && ew_u32(words[2], &value)
                && (value == 0 || (value >= 20 && value <= 1000))) {
@@ -100,7 +100,7 @@ static void report(uint32_t now) {
         "\"paw_overflows\":%lu,"
         "\"ble_state\":%u,\"ble_error\":%u,\"ble_stage\":%u,"
         "\"ble_encrypted\":%u,\"ble_subscribed\":%u,\"ble_reports\":%lu,"
-        "\"mode\":\"%s\",\"battery_percent\":%u}\n",
+        "\"mode\":\"%s\",\"battery_percent\":%u,\"power_state\":%u,\"idle_ms\":%lu,\"sleep_count\":%lu,\"wake_count\":%lu,\"wake_reason\":%u,\"motion_wake_ready\":%u,\"oled_active\":%u,\"oled_errors\":%lu,\"ir_ready\":%u,\"ir_busy\":%u,\"ir_frames\":%lu,\"ir_errors\":%lu}\n",
         (unsigned long)sequence++, (unsigned long)now, (unsigned long)dropped, ew_state.buttons, ew_state.matrix_ghost, ew_state.adc_valid, ew_state.battery_raw, ew_state.battery_mv, ew_state.vdda_mv,
         ew_state.en1, ew_state.en2, ew_state.nce, ew_state.pgood_n, ew_state.chg_n,
         ew_state.imu_valid, ew_state.imu_id, ew_state.imu_address, (unsigned long)ew_state.imu_errors, ew_state.int1, ew_state.int2,
@@ -114,7 +114,11 @@ static void report(uint32_t now) {
         (unsigned long)ew_state.paw_errors, (unsigned long)ew_state.paw_overflows,
         ew_state.ble_state, ew_state.ble_error, ew_state.ble_stage,
         ew_state.ble_encrypted, ew_state.ble_subscribed, (unsigned long)ew_state.ble_reports,
-        ew_mode_name(), ew_battery_percent(ew_state.battery_mv));
+        ew_mode_name(), ew_battery_percent(ew_state.battery_mv),
+        ew_state.power_state,(unsigned long)ew_state.idle_ms,(unsigned long)ew_state.sleep_count,
+        (unsigned long)ew_state.wake_count,ew_state.wake_reason,ew_state.motion_wake_ready,
+        ew_state.oled_active,(unsigned long)ew_state.oled_errors,ew_state.ir_ready,ew_state.ir_busy,
+        (unsigned long)ew_state.ir_frames,(unsigned long)ew_state.ir_errors);
     tx_len = n > 0 && (size_t)n < sizeof(tx) ? (size_t)n : 0; tx_sent = 0;
 }
 static void session_end(void) {

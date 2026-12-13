@@ -3,7 +3,7 @@ import subprocess
 import sys
 
 raw = subprocess.check_output([sys.argv[1], '--report'])
-assert raw.endswith(b'\n') and len(raw) < 1536
+assert raw.endswith(b'\n') and len(raw) < 2048
 report = json.loads(raw)
 assert report['type'] == 'report' and report['v'] == 1
 assert report['paw_enabled'] in (0, 1)
@@ -15,3 +15,5 @@ assert report['strain_scale_un'] == -2147483648
 assert report['strain_mn'] == 2147483647
 assert len(report['bq']) == 5 and len(report['analog']) == 4
 print(f'Valid report JSON, {len(raw)} bytes')
+
+assert all(k in report for k in ('power_state','sleep_count','wake_count','oled_active','ir_frames'))

@@ -1,4 +1,4 @@
-# EIKONAL.WORKS Controller One firmware 1.4.0
+# EIKONAL.WORKS Controller One firmware 1.5.0
 
 Prototype firmware for STM32WB55RGV6, with boot-selected BLE HID, USB HID and
 TinyUSB CDC diagnostics. Hold a selector while powering on or resetting:
@@ -25,6 +25,19 @@ and [validation evidence](docs/validation.md). Firmware 1.4.0 has been flashed a
 USB combined HID, profile persistence and BLE pairing have been verified; see
 the acceptance checklist for remaining physical tests. New boards need one
 explicit settings SAVE in Function recovery to persist private Bluetooth keys.
+
+## Sleep, display, battery and IR (1.5.0)
+
+Schema 2 preserves existing profiles and adds global hardware settings: optional
+SSD1306/SSD1315 OLED (None by default), battery-only inactivity sleep (90 s),
+low/critical LED warnings (3500/3300 mV), charging gauge, motor cap (50%), and
+two Function+trigger IR shortcuts. Startup motors pulse left 250 ms, pause
+250 ms, then right 250 ms. Wake uses matrix buttons, IMU motion or USB power.
+
+Read [schema 2 and power behavior](docs/power.md) before updating the desktop
+editor. The requested handoff is `docs/specs/DesktopAppDisplayAndBattery.md`.
+Version 1.5.0 has been uploaded/read-back verified; physical sleep/display/IR
+acceptance is recorded separately in [validation](docs/validation.md).
 
 ## Build and test
 

@@ -23,6 +23,7 @@
 #include "stm32_lpm.h"
 #include "app_conf.h"
 /* USER CODE BEGIN include */
+#include "ew_power.h"
 
 /* USER CODE END include */
 
@@ -309,6 +310,7 @@ static void ExitLowPower(void)
   {
 /* Restore the clock configuration of the application in this user section */
 /* USER CODE BEGIN ExitLowPower_1 */
+  ew_power_clock_restore();
 
 /* USER CODE END ExitLowPower_1 */
   }
@@ -316,6 +318,7 @@ static void ExitLowPower(void)
   {
 /* If the application is not running on HSE restore the clock configuration in this user section */
 /* USER CODE BEGIN ExitLowPower_2 */
+  ew_power_clock_restore();
 
 /* USER CODE END ExitLowPower_2 */
   }

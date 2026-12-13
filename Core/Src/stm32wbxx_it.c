@@ -24,6 +24,8 @@
 /* USER CODE BEGIN Includes */
 #include "tusb.h"
 #include "ew_profiles.h"
+#include "ew_power.h"
+#include "ew_ir.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -306,6 +308,14 @@ void HSEM_IRQHandler(void)
 }
 
 /* USER CODE BEGIN 1 */
+void EXTI1_IRQHandler(void) { HAL_GPIO_EXTI_IRQHandler(GPIO_PIN_1); }
+void EXTI2_IRQHandler(void) { HAL_GPIO_EXTI_IRQHandler(GPIO_PIN_2); }
+void EXTI4_IRQHandler(void) { HAL_GPIO_EXTI_IRQHandler(GPIO_PIN_4); }
+void EXTI9_5_IRQHandler(void) { HAL_GPIO_EXTI_IRQHandler(GPIO_PIN_5); HAL_GPIO_EXTI_IRQHandler(GPIO_PIN_7); }
+void EXTI15_10_IRQHandler(void) { HAL_GPIO_EXTI_IRQHandler(GPIO_PIN_10); }
+void HAL_GPIO_EXTI_Callback(uint16_t pin) { ew_power_exti(pin); }
+void TIM1_TRG_COM_TIM17_IRQHandler(void) { ew_ir_irq(); }
+
 void USB_LP_IRQHandler(void) { tud_int_handler(0); }
 
 /* USER CODE END 1 */

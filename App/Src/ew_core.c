@@ -100,10 +100,11 @@ bool ew_motor_startup_tick(ew_motors_t *m, uint32_t now, bool initialized, bool 
         m->startup=2; m->startup_at=now;
     }
     uint32_t elapsed=now-m->startup_at;
-    if (elapsed>=2000) { ew_motor_stop(m); return false; }
-    unsigned side=elapsed>=1000;
+    if (elapsed>=750) { ew_motor_stop(m); return false; }
+    if (elapsed>=250 && elapsed<500) { m->duty[0]=m->duty[1]=0; return true; }
+    unsigned side=elapsed>=500;
     m->duty[side]=100; m->duty[1-side]=0;
-    m->until[side]=m->startup_at+(side ? 2000 : 1000);
+    m->until[side]=m->startup_at+(side ? 750 : 250);
     return true;
 }
 void ew_motor_tick(ew_motors_t *m, uint32_t now, bool connected, bool fault) {

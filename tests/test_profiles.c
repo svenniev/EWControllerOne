@@ -44,7 +44,7 @@ static void storage(void) {
     assert(ew_settings_persisted && ew_settings_generation==1 && ew_ble_keys_persisted);
     memcpy(saved_flash,test_flash,sizeof(test_flash));
     /* Interrupt every erase/program/commit boundary, including torn words. */
-    for (int failure=0;failure<440;++failure) {
+    for (int failure=0;failure<520;++failure) {
         memcpy(test_flash,saved_flash,sizeof(test_flash)); test_fail_after=-1;
         ew_settings_load(&ew_settings_flash); ew_settings_begin();
         ew_settings_edit.word[EW_CAL_WORDS+EP_MOUSE_GAIN]=2000;
@@ -73,12 +73,21 @@ static void storage(void) {
 static void key_migration(void) {
     /* Simulate the original schema-1 bank with no private key metadata. */
     memcpy(test_flash,saved_flash,sizeof(test_flash));
-    test_flash[0]=0x34;
+    test_flash[0]=0x35;
+    uint32_t old_header[]={1,EW_LEGACY_WORDS*4}; memcpy(test_flash+4,old_header,8);
+    uint32_t old_crc=ew_crc32(test_flash+24,EW_LEGACY_WORDS*4); memcpy(test_flash+16,&old_crc,4);
+    memset(test_flash+24+EW_LEGACY_WORDS*4,255,EW_SETTINGS_BYTES-EW_LEGACY_WORDS*4);
     uint32_t crc=ew_crc32(test_flash,20);
     for (unsigned i=0;i<4;++i) test_flash[20+i]=(uint8_t)(crc>>(8*i));
+    ew_settings_load(&ew_settings_flash);
+    assert(ew_settings_migrated && ew_ble_keys_persisted);
+    assert(!memcmp(ew_ble_master_keys,saved_flash+4096+8,32));
+    test_flash[0]=0x34; crc=ew_crc32(test_flash,20);
+    memcpy(test_flash+20,&crc,4);
     memset(test_flash+4096,255,48);
     ew_settings_load(&ew_settings_flash);
-    assert(ew_settings_persisted && ew_ble_keys_ready && !ew_ble_keys_persisted);
+    assert(ew_settings_persisted && ew_ble_keys_ready && !ew_ble_keys_persisted && ew_settings_migrated);
+    assert(ew_settings_live.word[EG_SLEEP_SECONDS]==90 && ew_settings_live.word[EG_MOTOR_CAP]==50);
     uint32_t payload_crc=ew_settings_crc(&ew_settings_saved);
     uint8_t keys[32]; memcpy(keys,ew_ble_master_keys,32);
     unsigned erases=test_erases;
