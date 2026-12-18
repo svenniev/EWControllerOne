@@ -1,4 +1,5 @@
 #include "ew_core.h"
+#include "ew_mode.h"
 #include <limits.h>
 int ew_line_feed(ew_line_t *line, char ch) {
     if (ch == '\n') {
@@ -23,6 +24,38 @@ bool ew_u32(const char *s, uint32_t *value) {
     *value = n; return true;
 }
 bool ew_due(uint32_t now, uint32_t deadline) { return (int32_t)(now - deadline) >= 0; }
+
+/* The countdown uses elapsed milliseconds so a delayed poll doesn't lose time.
+ * The caller keeps STOP2 inhibited until the final feedback pulse finishes. */
+bool ew_timer_update(ew_timer_t *t, uint16_t buttons, bool ghost, uint32_t now) {
+    const uint32_t step=15000, maximum=360000000u-15000u; /* 99:59:45 */
+    bool expired=false;
+    if (!t->editing && t->remaining_ms) {
+        uint32_t elapsed=now-t->last;
+        if (elapsed>=t->remaining_ms) { t->remaining_ms=t->total_ms=0; expired=true; }
+        else t->remaining_ms-=elapsed;
+    }
+    t->last=now;
+    if (ghost) { t->direction=0; return expired; }
+    t->consumed&=buttons;
+    if (!(buttons&EW_BUTTON_FUNCTION)) {
+        if (t->editing) { t->editing=false; t->total_ms=t->remaining_ms; }
+        t->direction=0;
+        return expired;
+    }
+    uint16_t d=buttons&(EW_BUTTON_UP|EW_BUTTON_DOWN);
+    if (d) t->consumed|=EW_BUTTON_FUNCTION|d;
+    if (d!=EW_BUTTON_UP && d!=EW_BUTTON_DOWN) { t->direction=0; return expired; }
+    if (d!=t->direction || ew_due(now,t->repeat_at)) {
+        t->repeat_at=now+(d!=t->direction ? 500 : 100);
+        t->direction=d;
+        t->editing=true;
+        if (d==EW_BUTTON_UP)
+            t->remaining_ms=t->remaining_ms>maximum-step ? maximum : t->remaining_ms+step;
+        else t->remaining_ms=t->remaining_ms>step ? t->remaining_ms-step : 0;
+    }
+    return expired;
+}
 
 uint16_t ew_buttons_update(ew_buttons_t *b, uint16_t raw, uint32_t now) {
     for (unsigned i = 0; i < 16; ++i) {
@@ -83,14 +116,27 @@ bool ew_motor_run(ew_motors_t *m, unsigned side, uint32_t duration, uint32_t now
 }
 bool ew_motor_run_duty(ew_motors_t *m, unsigned side, uint32_t duration, unsigned duty, uint32_t now, bool connected, bool fault) {
     if (side > 1 || duration < 1 || duration > 2000 || duty<1 || duty>100 || !connected || fault) return false;
-    if (m->startup==1 || m->startup==2) ew_motor_stop(m);
+    if (m->startup==1 || m->startup==2 || m->pulses) ew_motor_stop(m);
     m->duty[side] = (uint8_t)duty; m->until[side] = now+duration; return true;
 }
 void ew_motor_stop(ew_motors_t *m) {
-    m->duty[0]=m->duty[1]=0; m->startup=3;
+    m->duty[0]=m->duty[1]=0; m->startup=3; m->pulses=0;
+}
+void ew_motor_feedback(ew_motors_t *m, uint32_t now, bool alarm) {
+    ew_motor_stop(m);
+    m->pulses=alarm ? 5 : 1;
+    m->startup_at=now;
+}
+bool ew_motor_feedback_tick(ew_motors_t *m, uint32_t now, bool fault) {
+    if (!m->pulses) return false;
+    uint32_t elapsed=now-m->startup_at;
+    if (fault || elapsed>=500u*m->pulses-250u) { ew_motor_stop(m); return false; }
+    m->duty[0]=m->duty[1]=(elapsed%500u<250u) ? 100 : 0;
+    m->until[0]=m->until[1]=now+250u-elapsed%250u;
+    return true;
 }
 void ew_motor_startup_arm(ew_motors_t *m) {
-    m->duty[0]=m->duty[1]=0; m->startup=1;
+    ew_motor_stop(m); m->startup=1;
 }
 bool ew_motor_startup_tick(ew_motors_t *m, uint32_t now, bool initialized, bool fault) {
     if (m->startup!=1 && m->startup!=2) return false;

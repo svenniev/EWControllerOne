@@ -1,4 +1,6 @@
-> Firmware 1.5.0 retains JSON framing v1 but uses settings schema 2 (992 words).
+> Firmware 1.6.0 retains JSON framing v1 and settings schema 2 (992 words).
+> [Joystick keyboard modes](profiles.md#profile-words-relative-to-profile-base)
+> 3 and 4 require firmware 1.6.0 or later. Check the version in `INFO` before saving.
 > See [power.md](power.md) for added fields, motor intensity scaling and the
 > larger diagnostic receive buffer. Legacy report fields remain available.
 
@@ -129,9 +131,11 @@ within v1; unknown protocol versions must disable actuation.
 | `matrix_ghost` | 0/1, ambiguous rectangle in raw scan |
 | `adc_valid` | 0/1, latest entire ADC acquisition succeeded |
 | `battery_raw` | uint12 raw battery-divider conversion |
-| `battery_mv` | uint16 estimated battery millivolts |
+| `battery_mv` | uint16 mean battery millivolts over the last ~15 s |
 | `vdda_mv` | uint16 VREFINT-derived ADC reference millivolts |
 | `bq` | Five 0/1 values: `[EN1, EN2, nCE, PGOOD_n, CHG_n]` |
+| `last_bq` | Last sampled `bq` before the previous PGOOD loss. EN1/EN2 = 0/1 indicates ILIM. |
+| `last_supply_ms` | Duration of the previous attachment in ms. Zero before the first detach. History is RAM-only and resets on reboot. |
 | `imu_valid` | 0/1, initialized IMU and latest sample healthy |
 | `imu_id` | uint8 WHO_AM_I; expected decimal 103 (0x67) |
 | `imu_address` | uint8 7-bit detected address: decimal 104 or 105 (0x68/0x69) |
@@ -168,7 +172,7 @@ within v1; unknown protocol versions must disable actuation.
 | `paw_overflows` | uint32 samples with either overflow flag; underlying motion may have been lost |
 
 Invalid sensor values retain their last numeric data (or boot zero). Display
-invalid/stale instead of treating retained values as current. Battery/analog
+invalid/stale instead of treating retained values as current. Battery uses `battery_valid` in 1.5.5. Analog
 and strain require `adc_valid`; calibrated force additionally requires
 `strain_ready && strain_calibrated`. GPIO status remains independently useful.
 Report snapshots combine sensors sampled at different moments in the loop.

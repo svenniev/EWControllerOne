@@ -146,7 +146,7 @@ static void services_init(void) {
         CHECK(add_char(hid_service,0x2A4D,EW_KEYBOARD_SIZE,CHAR_PROP_READ|CHAR_PROP_NOTIFY,ATTR_PERMISSION_ENCRY_READ,&keyboard_char));
         CHECK(report_reference(keyboard_char,3));
     }
-    ew_state_t initial_state=ew_state; initial_state.buttons=ew_mode_buttons(initial_state.buttons);
+    ew_state_t initial_state=ew_state; initial_state.buttons=ew_mode_buttons(initial_state.buttons & ~initial_state.timer.consumed);
     ew_profile_hid_reset(&motion); ew_profile_hid_update(&motion,&initial_state,HAL_GetTick());
     uint16_t handles[]={gamepad_char,mouse_char,keyboard_char}; uint8_t initial[EW_HID_MAX_SIZE];
     for (unsigned id=1;id<=3;++id) {
@@ -155,7 +155,7 @@ static void services_init(void) {
     }
     CHECK(add_service(0x180F,4,&battery_service));
     CHECK(add_char(battery_service,0x2A19,1,CHAR_PROP_READ|CHAR_PROP_NOTIFY,ATTR_PERMISSION_ENCRY_READ,&battery_char));
-    battery_level=ew_battery_percent(ew_state.battery_mv);
+    battery_level=ew_state.battery_percent;
     CHECK(aci_gatt_update_char_value(battery_service,battery_char,0,1,&battery_level));
     CHECK(add_service(0x180A,6,&service));
     CHECK(add_char(service,0x2A50,7,CHAR_PROP_READ,ATTR_PERMISSION_NONE,&characteristic));
@@ -253,8 +253,8 @@ void ew_ble_task(void) {
     if (advertising_needed && ew_state.ble_state!=4) advertise();
     if (ew_due(now,battery_at)) {
         battery_at=now+1000;
-        uint8_t value=ew_battery_percent(ew_state.battery_mv);
-        if (ew_state.adc_valid && value!=battery_level &&
+        uint8_t value=ew_state.battery_percent;
+        if (ew_state.battery_valid && value!=battery_level &&
             !aci_gatt_update_char_value(battery_service,battery_char,0,1,&value)) battery_level=value;
     }
     if (store_database) { store_database=false; (void)aci_gatt_store_db(); }
@@ -296,7 +296,7 @@ void ew_ble_task(void) {
         }
         if (old_subscriptions!=ew_state.ble_subscribed) ew_profile_hid_reset(&motion);
     }
-    ew_state_t input=ew_state; input.buttons=ew_mode_buttons(input.buttons);
+    ew_state_t input=ew_state; input.buttons=ew_mode_buttons(input.buttons & ~input.timer.consumed);
     if (!ew_state.ble_subscribed) { ew_profile_hid_reset(&motion); return; }
     ew_profile_hid_update(&motion,&input,now);
     if (!ew_due(now,next_report)) return;

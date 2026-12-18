@@ -164,7 +164,7 @@ removed. Board left in Function diagnostics on COM5 for desktop development.
       BLE bond recovery, sensor validity/clock/LED checks after wake.
 - [ ] Missing IMU still permits matrix/USB wake; measure actual supply current.
 - [ ] Low/critical voltage indication, 2 Hz orange/red D-pad, 50% peak intensity.
-- [ ] Charging gauge Y-X-B-A with red/orange/yellow/green; USB HID keeps profile LEDs.
+- [ ] Charging gauge Y-X-B-A with red/orange/yellow/green (USB HID included since 1.5.5).
 - [ ] OLED configured/absent/NACK cases, battery icon and percent, sleep/wake display.
 - [ ] Scope PD0 carrier/envelope; Samsung TV response, second custom IR slot,
       full-frame repeats, held-key one-shot, HID suppression and STOP cancellation.
@@ -172,3 +172,59 @@ removed. Board left in Function diagnostics on COM5 for desktop development.
 
 Host tests do not establish STOP current, sensor wake interrupts, display
 illumination, IR carrier timing/TV response, or actual motor duty at the pads.
+
+## Firmware 1.5.5 acceptance (2026-12-13, prototype #1)
+
+- [x] CPU1 verified on USB1 serial 208D307C3831. Both public settings records
+      identical before and after flashing, schema 2 retained.
+- [x] Normal boot on USB alone with no battery, upright 32x128 OLED. Five
+      consecutive status reports showed 1.5.5, BLE connected, fault inactive.
+- [x] BLE running on battery, attach USB, confirm charging bolt and Y-X-B-A gauge.
+- [ ] USB HID and charge-only source, CHG inactive, suspend/resume and repeated
+      plug/unplug. Check current and 3V3 at startup and when charging.
+- [x] Function+Up, release to start 15 s, confirm five timeout pulses.
+- [ ] Hold to repeat, decrement to zero, edit a running timer, exercise a timer
+      longer than inactivity timeout. Confirm no gamepad direction leaks.
+- [ ] Sleep on battery, verify rejection of small vibrations and pickup wake.
+      Verify one pulse on button, motion and USB wakes, including repeated cycles.
+- [ ] After removing the HIGH jumper and fitting PC6 with a 10 kOhm pull-down,
+      scope nSLEEP low during reset, DFU and sleep, then high after zero PWM.
+      Check both motors stop on fault, disconnect and STOP.
+
+## 1.5.6 inactivity acceptance (prototype #1)
+
+- [x] Flash verified and both public settings records preserved, timeout 90 s.
+- [x] On battery in BLE mode, leave still for 90 s. Check that the display and
+      LEDs switch off, BLE disconnects and it stays asleep until pickup or press.
+- [ ] Repeat with wheel/trackball movement or a deflected analog stick, keeping
+      the controller body still. Check button holds and rotation restart idle.
+- [ ] Verify pickup, matrix button, USB and (when fitted) PC13 wake separately.
+
+## 1.5.7 charging acceptance (prototype #2)
+
+- [x] CPU1 download verified and public settings preserved. CDC reports 1.5.7.
+- [x] With battery, move from PC to wall charger to PC without a reset.
+      Check cyan Function LED, previous ILIM pin levels and USB500 restoration.
+- [x] Normal boot, BLE connected and USB status reports version 1.5.7.
+- [ ] Measure input and battery currents with a partially discharged cell.
+      Check temperature, taper, termination and CHG. Verify weak or unknown
+      supplies keep USB100 and real suspend disables charge.
+- [ ] Repeat charger insertion after battery sleep and cold boot on a charger.
+
+## 1.5.7 deployment on prototype #1
+
+- [x] CPU1 verified, settings records unchanged and normal reset confirmed
+      1.5.7 over USB with BLE connected.
+- [ ] Repeat wall charger and battery current checks on this board.
+
+## 1.6.0 joystick keyboard acceptance
+
+- [x] Prototype #2 flashed and verified. Both settings records preserved,
+      normal startup and BLE connection confirmed over USB status HID.
+- [ ] In Function recovery save Threshold WASD and Interpolated WASD in
+      keyboard-enabled USB and BLE slots. Reset and verify each saved choice.
+- [ ] Check W/A/S/D individually, W+D and A+S diagonals, centre release,
+      simultaneous gamepad movement and a held mapped key.
+- [ ] Record HID transitions for half and full deflection. Compare tap rates
+      with the corresponding arrow mode and verify release on disconnect.
+- [ ] Verify older arrow profiles remain usable, then restore test settings.

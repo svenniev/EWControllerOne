@@ -40,6 +40,43 @@ static uint32_t gestures(ew_profile_hid_t *r, const ew_state_t *s, uint32_t now,
     r->gesture_armed=false; r->gesture_candidate=0; r->gesture_until=now+p[EP_GESTURE_COOLDOWN];
     return 1u<<(17+candidate); /* 18 left, 19 right, 20 up, 21 down */
 }
+static void joystick_keys(ew_profile_hid_t *r, const uint32_t *p, const int32_t joy[2],
+                          uint32_t now, uint32_t dt) {
+    /* HID keyboard usages in signed axis order: left, right, up, down. */
+    static const uint8_t arrows[]={0x50,0x4F,0x52,0x51};
+    static const uint8_t wasd[]={0x04,0x07,0x1A,0x16};
+    uint32_t mode=p[EP_JOY_KEYS];
+    if (mode==EW_JOY_NONE) return;
+    const uint8_t *usages=(mode==EW_JOY_THRESHOLD_WASD || mode==EW_JOY_INTERPOLATED_WASD) ? wasd : arrows;
+    if (mode==EW_JOY_THRESHOLD_ARROWS || mode==EW_JOY_THRESHOLD_WASD) {
+        int32_t threshold=(int32_t)p[EP_JOY_THRESHOLD];
+        for (unsigned i=0;i<2;++i) {
+            if (joy[i]>threshold || joy[i]< -threshold) key(r->keyboard,usages[2*i+(joy[i]>0)]);
+        }
+        return;
+    }
+    /* Both layouts share 24 opportunities/s and 20 ms taps. Each axis
+     * has an independent accumulator and keeps its sampled direction. */
+    r->key_phase+=dt*24;
+    if (r->key_phase>=1000) {
+        r->key_phase%=1000;
+        r->sample_at=now;
+        r->joy_taps=0;
+        for (unsigned i=0;i<2;++i) {
+            int32_t magnitude=joy[i]<0 ? -joy[i] : joy[i];
+            if (magnitude>2047) magnitude=2047;
+            if (!magnitude) r->key_accumulator[i]=0;
+            r->key_accumulator[i]+=magnitude;
+            if (r->key_accumulator[i]>=2047) {
+                r->key_accumulator[i]-=2047;
+                r->joy_taps|=(uint8_t)(1u<<(2*i+(joy[i]>0)));
+            }
+        }
+    }
+    if (now-r->sample_at<20) {
+        for (unsigned d=0;d<4;++d) if (r->joy_taps&(1u<<d)) key(r->keyboard,usages[d]);
+    }
+}
 void ew_profile_hid_update(ew_profile_hid_t *r, const ew_state_t *s, uint32_t now) {
     const uint32_t *p=ew_profile(ew_profile_slot); uint8_t devices=ew_mode_devices();
     if (!r->clock) r->velocity_at=now;
@@ -71,28 +108,12 @@ void ew_profile_hid_update(ew_profile_hid_t *r, const ew_state_t *s, uint32_t no
     int32_t joy[2]={0,0};
     if (s->adc_valid) { joy[0]=2047-(int32_t)ew_calibrated_axis(1,s->adc[1]); joy[1]=2047-(int32_t)ew_calibrated_axis(0,s->adc[0]); }
     int32_t left_stick[2]={joy[0]+2048,joy[1]+2048};
-    /* Sample-and-pulse interpolation: 24 opportunities/s, pulse width 20 ms.
-     * At half deflection the accumulator produces 12 taps/s per axis. */
-    for (unsigned i=0;i<2;++i) if (joy[i]>=-8 && joy[i]<=8) joy[i]=0;
-    r->key_phase=(r->key_phase%1000)+dt*24;
-    if (p[EP_JOY_KEYS]==2 && r->key_phase>=1000) {
-        r->key_phase%=1000; r->sample_at=now; r->arrows=0;
-        for (unsigned i=0;i<2;++i) {
-            int32_t magnitude=joy[i]<0 ? -joy[i] : joy[i];
-            if (magnitude>2047) magnitude=2047;
-            if (!magnitude) r->key_accumulator[i]=0;
-            r->key_accumulator[i]+=magnitude;
-            if (r->key_accumulator[i]>=2047) { r->key_accumulator[i]-=2047; r->arrows|=(uint8_t)(1u<<(2*i+(joy[i]>0))); }
-        }
-    }
-    for (unsigned i=0;i<2;++i) {
-        if (!s->adc_valid) { r->key_accumulator[i]=0; continue; }
-        unsigned usage=i==0 ? (joy[i]>0 ? 0x4F : 0x50) : (joy[i]>0 ? 0x51 : 0x52);
-        if (p[EP_JOY_KEYS]==1 && (joy[i]>(int32_t)p[EP_JOY_THRESHOLD] || joy[i]< -(int32_t)p[EP_JOY_THRESHOLD])) key(r->keyboard,usage);
-        if (p[EP_JOY_KEYS]==2 && (uint32_t)(now-r->sample_at)<20) {
-            if (r->arrows&(1u<<(2*i))) key(r->keyboard,i ? 0x52 : 0x50);
-            if (r->arrows&(2u<<(2*i))) key(r->keyboard,i ? 0x51 : 0x4F);
-        }
+    if ((devices&EW_DEVICE_KEYBOARD) && s->adc_valid) {
+        for (unsigned i=0;i<2;++i) if (joy[i]>=-8 && joy[i]<=8) joy[i]=0;
+        joystick_keys(r,p,joy,now,dt);
+    } else {
+        r->key_accumulator[0]=r->key_accumulator[1]=0;
+        r->joy_taps=0;
     }
     bool optical_was_valid=r->raw.optical;
     ew_hid_motion_update(&r->raw,s);

@@ -92,7 +92,7 @@ add_test(NAME ew_profiles_storage_input COMMAND ew_profiles_tests)
 
 set_tests_properties(ew_profiles_storage_input ew_app_transport ew_usb_hid_transport PROPERTIES TIMEOUT 15)
 
-add_executable(ew_features_tests test_features.c ../App/Src/ew_features.c ../App/Src/ew_profiles.c
+add_executable(ew_features_tests test_features.c ../App/Src/ew_display.c ../App/Src/ew_features.c ../App/Src/ew_profiles.c
     ../App/Src/ew_mode.c ../App/Src/ew_core.c)
 target_include_directories(ew_features_tests PRIVATE ../App/Inc)
 if(MSVC)

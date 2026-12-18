@@ -1,5 +1,7 @@
-> Current firmware 1.5.0 uses **schema 2 / 992 words**. The first 832 words and
-> profile mappings below are unchanged. See [power.md](power.md) for appended
+> Firmware 1.6.0 uses **schema 2 / 992 words**. All offsets are unchanged.
+> Profile word 2 now also accepts 3 and 4. Check the firmware version in
+> `INFO` because older schema-2 firmware rejects those values. Restore all
+> slots to 0..2 before downgrading. See [power.md](power.md) for appended
 > display/battery/sleep/motor/IR fields, migration, CRC size and current status.
 > The schema-1 storage sizes below document firmware 1.4.0.
 
@@ -170,7 +172,7 @@ Do not automatically save taring or continuously estimated gyro bias.
 | --- | --- | --- |
 | 0 | Transport | 0 diagnostic, 1 BLE, 2 USB |
 | 1 | Devices | Bitmask 1 gamepad, 2 mouse, 4 keyboard; diagnostic requires 0, other transports 1..7 |
-| 2 | Joystick keyboard | 0 off, 1 threshold arrows, 2 interpolate arrows |
+| 2 | Joystick keyboard | 0 None (default), 1 Threshold arrows, 2 Interpolated Arrows, 3 Threshold WASD, 4 Interpolated WASD. Values 3 and 4 require 1.6.0+ |
 | 3 | Joystick threshold | 1..2047 HID units from centre, default 512 |
 | 4 | Ball gamepad mode | 0 off, 1 relative position, 2 easing position, 3 legacy velocity |
 | 5 | Optical mouse gain | 1..16000, denominator 1000; default 1000 |
@@ -253,12 +255,15 @@ report is advertised. Mouse mask bits 0/1/2 are left/right/middle click.
 
 ## Motion behaviour
 
-- Joystick always drives the left stick if gamepad is enabled. Threshold arrow
-  mode may hold two diagonal arrow keys. Interpolate mode has 24 sample
-  opportunities/second; magnitude controls pulse density, with 20 ms arrow taps.
-  Half deflection produces about 12 taps/second, full deflection about 24.
-  This is firmware key state; host keyboard repeat/game polling can affect the
-  perceived result. No joystick-to-mouse motion.
+- The left stick continues driving the gamepad when enabled. Keyboard output
+  requires the Keyboard flag (0x04) on USB or BLE. Up, left, down and right send the
+  corresponding arrows or W (0x1A), A (0x04), S (0x16) and D (0x07).
+  Each calibrated axis acts independently, so diagonals can send two keys.
+  Both layouts suppress offsets within 8 counts of centre. Threshold modes
+  hold a key while the magnitude strictly exceeds profile word 3. Interpolated
+  modes ignore word 3 and use 24 sample opportunities per second with 20 ms
+  taps. Half deflection gives about 12 taps per second and full deflection
+  about 24. Host polling and keyboard repeat can affect perceived timing.
 - Optical axes keep the corrected board transform X=raw Y, Y=-raw X. Mouse
   gain retains subpixel fractions. Relative stick mode integrates displacement
   into a circular radius of 2047 HID units and stays there. Easing mode applies
@@ -362,7 +367,7 @@ initial SAVE, keys exist only in RAM and Bluetooth bonds cannot reliably survive
 reset. If keys are unavailable, cold-boot into Function recovery and retry;
 BLE initialization reports error 254 while diagnostics remain available.
 
-The exported schema, 832 words and payload CRC remain unchanged. Internal bank
+For firmware 1.4.0, private keys left the 832-word export and CRC unchanged. Internal bank
 magic 0x45575035 adds a 48-byte key record at bank offset 4096: magic 0x4B455931,
 version 1, 32 private bytes, CRC32 over the first 40 bytes, and a zero reserved
 word. It is verified before the bank's final commit. Original 0x45575034 banks

@@ -1,4 +1,4 @@
-# EIKONAL.WORKS Controller One firmware 1.5.0
+# EIKONAL.WORKS Controller One firmware 1.6.0
 
 Prototype firmware for STM32WB55RGV6, with boot-selected BLE HID, USB HID and
 TinyUSB CDC diagnostics. Hold a selector while powering on or resetting:
@@ -25,6 +25,41 @@ and [validation evidence](docs/validation.md). Firmware 1.4.0 has been flashed a
 USB combined HID, profile persistence and BLE pairing have been verified; see
 the acceptance checklist for remaining physical tests. New boards need one
 explicit settings SAVE in Function recovery to persist private Bluetooth keys.
+
+## Joystick keyboard modes (1.6.0)
+
+Enable Keyboard in any USB or BLE HID profile to use Threshold WASD or
+Interpolated WASD. Up, left, down and right send W, A, S and D. The two
+arrow modes keep their existing behaviour. Gamepad output stays available
+alongside keyboard output. See [profile settings](docs/profiles.md#profile-words-relative-to-profile-base).
+
+## Dedicated chargers (1.5.7)
+
+Use a data-capable cable with a BC1.2 dedicated charger. A cyan Function LED
+beside the charging gauge means the controller selected the resistor-set
+input limit. Unknown supplies retain USB100 and configured computers use
+USB500. See [power.md](docs/power.md) for limits and measurement.
+
+## Battery sleep (1.5.6)
+
+Only debounced buttons (including scroll press) and sustained gyro movement
+reset input inactivity. The joystick, pressure sensor, accelerometer, trackball
+and wheel rotation can no longer keep the controller awake. A running countdown
+and its haptic alert still prevent sleep. USB power keeps the controller awake.
+
+## Charging and countdown (1.5.5)
+
+Hold Function and tap D-pad Up or Down to adjust the countdown by 15 seconds.
+Hold a direction for fast repeat. Release Function to start, or reduce the time
+to zero to cancel. The portrait OLED shows hours, minutes and seconds during
+editing, then a progress ring under the connection and battery indicators.
+The controller stays awake during countdown and signals expiry with five pulses.
+
+USB power can start charging during BLE play. The charging bolt and Y-X-B-A
+gauge use charger status in all profiles. The battery estimate averages about
+15 seconds of samples. PC6 drives DRV8833 nSLEEP on rewired boards only.
+Remove the HIGH strap before wiring PC6 and fit a 10 kOhm pull-down to ground.
+Firmware 1.5.5 uses the same settings, defaults and storage layout as 1.5.0.
 
 ## Sleep, display, battery and IR (1.5.0)
 

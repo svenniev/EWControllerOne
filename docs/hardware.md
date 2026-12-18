@@ -1,7 +1,7 @@
 # Hardware contract and bring-up decisions
 
 The source hardware notes are local `docs/specs/AGENTS.md`. This document keeps
-the operational mapping under version control. Firmware version: 1.4.0, protocol 1, settings schema 1.
+the operational mapping under version control. Firmware version 1.6.0, protocol 1, settings schema 2.
 
 ## MCU and clocks
 
@@ -13,8 +13,7 @@ Voltage scale 1, flash latency 3. CubeMX's medium-high LSE drive and optional
 OTP HSE tuning are retained; neither establishes correct PCB crystal loading.
 
 BLE startup/processing is enabled for the gamepad/mouse HID bring-up described
-in `ble.md`. IPCC/RTC use the generated configuration. No low-power STOP loop
-is entered. HSE pre-configuration still reads factory OTP when present.
+in `ble.md`. IPCC/RTC use the generated configuration. Battery inactivity can enter STOP2. HSE pre-configuration still reads factory OTP when present.
 Boot mode selects BLE HID, USB HID or CDC diagnostics; see `modes.md`.
 Both USB HID and CDC use the same TinyUSB owner and shared CLK48 semaphore.
 
@@ -35,15 +34,15 @@ Both USB HID and CDC use the same TinyUSB owner and shared CLK48 semaphore.
 | WS2812B-2020-V6 | PA5 TIM2_CH1 + DMA1 channel 1, eight LEDs |
 | DRV8833 left | PB14 TIM1_CH2N, 20 kHz |
 | DRV8833 right | PB13 TIM1_CH1N, 20 kHz |
-| DRV8833 fault | PC12 active low, pull-up; enable not connected |
+| DRV8833 fault | PC12 active low, pull-up |
+| DRV8833 nSLEEP | PC6 push-pull, initially low. Requires jumper rework and a 10 kOhm pull-down |
 | MT6701QT-STD | I2C 0x06, angle registers 0x03/0x04, PC13 active-low push with pull-up |
 | PAW3205 | PE4 SCLK, PB1 bidirectional SDIO, PB0 active-low MOTION |
-| IR transmitter | PD0, left low in this bring-up image |
+| IR transmitter | PD0, normally low, TIM16 DMA carrier |
 
 The TPS63000 is fixed to 3.3 V with PS/SYNC grounded; no firmware interface.
-The 128x32 I2C OLED described as having an "SD11" driver has no enable pin.
-OLED and IR operation are not among the onboarding tasks and are not driven.
-Confirm the actual display controller before adding its I2C commands.
+The portrait OLED uses the existing display preset and I2C address, with no
+dedicated enable pin. See [power.md](power.md) for supported panels.
 
 ## Matrix mapping
 
@@ -66,8 +65,14 @@ wrong label assumptions never conceal the actual wiring.
 ## Battery, ADC and calibration
 
 The 2800 mAh single 18650 uses a BQ24075. Firmware boots with charging disabled
-(nCE=1). EN1=0/EN2=0 selects the 100 mA input limit. Charging is enabled only
-while USB is configured and not suspended; CHG and PGOOD are read with pull-ups
+(nCE=1). On each PGOOD attach, the STM32WB USB battery charging detector
+checks D+/D- before allowing TinyUSB enumeration. The default EN1/EN2 is 0/0
+(USB100). A configured, unsuspended data host uses 1/0 (USB500). Both CDC and
+HID request 500 mA. Only a dedicated BC1.2 charger selects 0/1 (ILIM). The
+1.18 kOhm ILIM resistor sets about 1.36 A total input and the separate 1.13 kOhm
+ISET resistor sets about 788 mA fast charge, both typical. System demand,
+input voltage, thermal regulation and charge phase affect actual current.
+Charging starts after 150 ms of valid input unless suspended. CHG and PGOOD are read with pull-ups
 and reported as raw active-low levels. Firmware cannot infer battery capacity,
 charge current, health or percent from these signals. CHG high alone does not
 prove a full battery. ISET/ILIM hardware still sets relevant charge limits.
@@ -120,10 +125,14 @@ low idle (CCR=0) and high full-duty (CCR=3200) pad levels. The earlier LOW
 polarity was inverted on this configuration; 1.3.2 fixes both generated code
 and CubeMX.ioc. Period 3199 gives
 20 kHz; 10% uses CCR=320. Spec 003 raises the clamp to 100%; CCR=3200 gives full duty with ARR=3199.
-Legacy commands run 1..2000 ms at 10%; an optional percent allows 1..100%.
-A one-shot startup self-test runs left then right at 100% for 1 second each
-after initialization, without waiting for a host connection. Fault, STOP, an
-actual CDC-session DTR loss, suspend or USB/BLE disconnect cancels it.
+Legacy commands request 10% for 1..2000 ms, optionally 1..100%. All demands
+are scaled by the global cap (default 50%). Startup requests left for 250 ms,
+pauses for 250 ms, then requests right for 250 ms at the cap.
+PC6 goes high only after zero PWM is established. Allow 1 ms to wake the driver.
+PC6 goes low in sleep. Remove any hard HIGH or GND strap before wiring PC6
+to nSLEEP. A 10 kOhm pull-down holds it low in reset/ROM DFU. A direct HIGH
+jumper bypasses this protection even when application PWM is off. Fault, STOP,
+CDC-session DTR loss, suspend or USB/BLE disconnect cancels active pulses.
 For diagnostic commands, fault, DTR loss, suspend or USB unmount stops
 both. Main-loop timing is approximate and includes bus execution time.
 Use a scope to prove the complementary polarity and motor-side direction inputs
@@ -193,7 +202,7 @@ DMA helpers must not start them independently. Existing TIM1 haptics, TIM2 LED
 DMA1 channel1 and ADC DMA1 channel5 assignments remain unchanged.
 
 Sleep GPIO routing is dynamic: all PA6..9 open-drain rows low; PC4/PC5/PB2/PB10
-column EXTI falling; IMU PC1 EXTI rising; BQ PGOOD PB7 EXTI falling for USB wake.
+column and PC13 scroll press EXTI falling; IMU PC1 EXTI rising; BQ PGOOD PB7 EXTI falling for USB wake.
 These EXTI routes are enabled only during sleep preparation, then restored to
 polled inputs. PC2 is not used as a wake EXTI because PB2 needs line2. PB15 low
 disconnects potentiometer ground; ADC is deinitialized until wake. Motor pins

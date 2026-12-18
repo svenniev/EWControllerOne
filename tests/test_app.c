@@ -56,14 +56,23 @@ static void settings_protocol(void) {
     clear_output(); feed("107 SETTINGS SAVE 0\n108 SETTINGS SET 0 4000\n109 SETTINGS VALIDATE\n");
     expect("crc_mismatch"); expect("settings_invalid");
     clear_output(); feed("110 SETTINGS SET 0 0\n111 SETTINGS GET EDIT 991 2\n"); expect("settings_range_or_view");
+    clear_output(); feed("120 SETTINGS SET 354 5\n121 SETTINGS VALIDATE\n");
+    expect("\"result\":\"settings_invalid\",\"bad_word\":354");
+    clear_output(); feed("122 SETTINGS SET 33 7\n123 SETTINGS SET 34 3\n124 SETTINGS SET 353 7\n125 SETTINGS SET 354 4\n");
+    feed("126 SETTINGS VALIDATE\n127 SETTINGS GET EDIT 353 3\n");
+    expect("\"id\":126,\"ok\":true"); expect("\"offset\":353,\"data\":[7,4,512]");
     char save[80]; snprintf(save,sizeof(save),"112 SETTINGS SAVE %lu\n",(unsigned long)ew_settings_crc(&ew_settings_edit));
     clear_output(); feed(save); expect("\"id\":112,\"ok\":true");
     assert(ew_settings_persisted && ew_settings_saved.word[37]==2000 && ew_settings_live.word[37]==1000);
+    assert(ew_settings_live.word[34]==0 && ew_settings_live.word[354]==0);
+    clear_output(); feed("128 SETTINGS GET SAVED 33 2\n129 SETTINGS GET SAVED 353 2\n");
+    expect("\"data\":[7,3]"); expect("\"data\":[7,4]");
     clear_output(); feed("113 SETTINGS STATUS\n114 SETTINGS BEGIN\n115 SETTINGS DEFAULTS\n"); expect("\"restart_required\":true");
     assert(ew_settings_editing && ew_settings_edit.word[37]==1000);
     active=false; pump(2); assert(!ew_settings_editing);
     active=true; feed("116 SETTINGS BEGIN\n117 SETTINGS ABORT\n"); assert(!ew_settings_editing);
     ew_settings_load(&ew_settings_flash); assert(ew_settings_live.word[37]==2000);
+    assert(ew_settings_live.word[34]==3 && ew_settings_live.word[354]==4);
     clear_output();
 }
 void tud_cdc_line_state_cb(uint8_t itf, bool dtr, bool rts);
@@ -80,7 +89,7 @@ int main(int argc, char **argv) {
     feed("1 REPORT 0\n"); expect("\"id\":1,\"ok\":true"); clear_output();
     feed("2 PI"); assert(output_len==0);
     feed("NG\r\n3 INFO\n"); expect("\"id\":2,\"ok\":true"); expect("\"type\":\"info\"");
-    expect("\"sysclk_hz\":64000000"); clear_output();
+    expect("\"firmware\":\"1.6.0\""); expect("\"sysclk_hz\":64000000"); clear_output();
     feed("4 HAPTIC L 250\n5 HAPTIC R 500\n6 STOP\n");
     assert(runs==2 && last_side==1 && last_duration==500 && stops>=1);
     feed("7 HAPTIC R -1\n8 HAPTIC L 4294967296\n9 HAPTIC X 50\n10 HAPTIC L 2001\n");

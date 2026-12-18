@@ -1,6 +1,6 @@
-# Firmware 1.5.0: display, sleep, battery and IR
+# Firmware 1.6.0: display, sleep, battery and IR
 
-This is the tracked firmware/protocol reference for spec 005. The
+This is the tracked firmware/protocol reference for specs 005 and 006. The
 canonical profile mapping remains in `docs/profiles.md`; this document defines
 schema 2 and supersedes its schema-1 storage size. Firmware changes require a
 reset to activate, including global hardware settings. Waking from sleep keeps
@@ -13,7 +13,7 @@ recovery. Y also remains diagnostic in the factory defaults. Open the controller
 COM port with DTR asserted and send LF-terminated ASCII commands with a decimal
 request ID. Existing JSON `v:1` framing and command names are unchanged.
 
-`INFO` reports firmware `1.5.0`, `settings_schema:2`, five profile slots and
+`INFO` reports firmware `1.6.0`, `settings_schema:2`, five profile slots and
 persistent calibration. `SETTINGS STATUS` reports `schema:2`, `words:992`,
 `migrated`, `generation`, `persisted`, `editing`, `ble_keys_ready`,
 `ble_keys_persisted`, `saved_crc`, `edit_crc`, `active_slot`, `restart_required`.
@@ -24,7 +24,8 @@ has been saved. `restart_required` compares LIVE and SAVED values, not schema.
 
 The settings image is **992 little-endian uint32 words / 3968 bytes**. CRC remains
 CRC-32/ISO-HDLC (`zlib.crc32(struct.pack('<992I', *words))`). Words 0..831 retain
-exactly the previous calibration/profile offsets and meanings. New board-wide
+the previous offsets and meanings. Firmware 1.6.0 adds two values at profile
+offset 2 for WASD. See [profiles.md](profiles.md#motion-behaviour). Board-wide
 settings occupy 832..991; they are not duplicated per startup slot.
 
 ## Global settings
@@ -52,9 +53,25 @@ NACK disables its task and increments an error counter; no absent display can
 block diagnostics or sensor operation. I2C acknowledgement verifies command
 transport, not the physical controller identity or visible pixels.
 
-The display shows an outlined battery icon with terminal and proportional fill,
-then a padded numeric percentage. Updates are paged in short I2C transactions.
-Display OFF and charge-pump OFF are sent at sleep; wake initializes it again.
+The display is mounted vertically, with column 127 at the top. A horizontal
+battery and percentage occupy the top third. A bolt means CHG is asserted.
+The middle shows BLE or USB (including CDC), crossed out when inactive. BLE
+blinks during advertising and connection setup, then becomes steady when
+encrypted. Changed 32-byte page chunks are sent incrementally. Display and
+charge pump turn off for sleep.
+
+## Countdown
+
+Hold Function and tap D-pad Up or Down to add or remove 15 seconds. Repeat
+starts after 500 ms and advances every 100 ms. The full-screen editor shows
+two digits per row for hours, minutes and seconds, up to 99:59:45. Editing a
+running timer pauses it at its remaining time. Release Function to start from
+the edited value or cancel at zero. The countdown is volatile and works without
+a display. Chord buttons are withheld from HID until released. The normal view
+shows a remaining-time ring in its bottom third only during countdown.
+Editing, countdown and the entire notification keep the controller awake.
+At expiry both motors pulse five times, 250 ms on and 250 ms between pulses.
+STOP, fault or disconnect cancels running pulses. Reset clears the timer.
 
 ## IR slot layout
 
@@ -97,32 +114,37 @@ no IR receiver/learning feature and no remote-transmit CDC command in this MVP.
 
 ## Sleep and wake behavior
 
-Sleep is enabled on battery only, as confirmed by the user. BQ24075 PGOOD detects external USB power and inhibits sleep, including diagnostic mode and USB HID. Enumeration alone is not used because
-this board has no dedicated USB VBUS pin and mounted state can be stale after
-unplugging. The
-inactivity detector considers debounced/held buttons, scroll press, optical
-movement, wheel movement, analog changes or a deflected joystick, pressure
-changes and IMU motion. Small ADC/IMU noise is ignored. The timer measures input
-inactivity, so an already idle unit can sleep shortly after USB is unplugged.
+Sleep is enabled on battery only. BQ24075 PGOOD detects external USB power and
+inhibits sleep in every mode. This board lacks a dedicated USB VBUS pin, so
+PGOOD also supplies the unplug event to TinyUSB. Only debounced matrix or
+scroll button presses (including holds) and gyro
+rotation count as input activity. Two fresh samples within 40 ms must exceed
+5 degrees/s on any axis. Analog inputs, strain, trackball, wheel position and
+accelerometer changes are ignored while awake. Motion wake still uses the
+low-power accelerometer. Countdown editing, countdown and haptic feedback
+hold the idle timer at zero. IR and motor output defer sleep. An already idle
+unit can sleep shortly after USB is unplugged.
 
 Before sleep, firmware disconnects BLE and stops advertising, cancels motor/IR
 activity, writes all LEDs black, pulls PB15 low to disconnect the potentiometer
 ground, disables ADC, and puts an initialized OLED into display-off mode. The
 IMU gyro is powered down; its accelerometer runs low-power 50 Hz wake-on-motion
-with about 62.5 mg thresholds on all axes and latched active-high INT1 on PC1.
+with a 156 mg threshold (40/256 g) per axis and latched active-high INT1 on PC1.
+Two threshold events relative to the starting position are required.
 Any axis can wake. If IMU setup fails or the sensor is absent, button/USB wake
 remains enabled. `motion_wake_ready` records whether the last setup succeeded.
 
 All matrix rows are held low with open-drain outputs; pulled-up columns PC4,
-PC5, PB2 and PB10 use falling-edge EXTI. Thus any matrix button wakes without
-floating inputs. PGOOD falling on PB7 wakes on USB power insertion. CPU1 enters
+PC5, PB2 and PB10 use falling-edge EXTI. PC13 scroll press also uses
+falling-edge EXTI. PGOOD falling on PB7 wakes on USB power insertion. CPU1 enters
 STOP2 using STM32WB's semaphore-coordinated power hooks. Internal CPU2/RTC
 interrupts may wake the core briefly without ending logical sleep. Clock restore
 reestablishes HSE/64 MHz PLL and the 48 MHz USB/ADC PLL before interrupts resume.
 
 Wake restores analog supply and ADC calibration, restarts sensor initialization,
 OLED and matrix scanning, and resumes BLE advertising/reconnection using the
-same profile identity and keys. Startup motor pulses do not repeat on wake.
+same profile identity and keys. PC6 is re-enabled after zero PWM is restored.
+Wake requests a single 250 ms pulse on both motors at the configured cap.
 A button used to wake may subsequently act as a normal mapped button. Function
 is diagnostic recovery only at reset/power-on, not as a mode switch at wake.
 The firmware does not cut battery power, shut down the motor driver's supply,
@@ -137,13 +159,45 @@ blinking at 2 Hz (250 ms on / 250 ms off), peak channel 128/255. Critical takes
 priority. Threshold comparisons are strictly below. This is indication only,
 not an electrical battery cutoff.
 
-While charging (`PGOOD=0`, `CHG=0`, `nCE=0`) outside USB HID mode, the LEDs form
+While charging (`PGOOD=0`, `CHG=0`, `nCE=0`) in every mode, the LEDs form
 a 12-step gauge. Level is `floor(percent*12/100)`. Y, X, B, A are filled bottom
 to top, three units each: red empty, orange one unit, yellow two units, green
-three units. Other LEDs are off. RGB values are red 0x800000, orange 0x804000,
-yellow 0x808000, green 0x008000. Full charge reported by CHG inactive returns to
-profile colours. USB HID retains its profile colours while charging. Battery
-percentage uses the existing hard-coded voltage curve, shared with BLE/OLED.
+three units. The Function LED is cyan only with ILIM selected and active
+charging. The other three LEDs are off. RGB values are red 0x800000, orange 0x804000,
+yellow 0x808000, green 0x008000. When CHG becomes inactive, LEDs return to
+profile colours. CHG is a charger status signal and does not measure current
+or prove the battery is present or full. Each good ADC sample is corrected
+using VDDA before averaging in 150 rolling 100 ms buckets. The first reading
+is available immediately. Wake starts a fresh window. The same millivolts and
+percentage feed the OLED, LEDs, BLE battery service, USB status and diagnostics.
+
+PGOOD controls physical cable detection. USB removal clears stale TinyUSB
+state. Charging starts after 150 ms of valid input without requiring a data
+host, and is disabled during suspend. Input limits since 1.5.7 follow
+the measured port type on each attach.
+
+| Source | EN1 | EN2 | Input limit |
+| --- | --- | --- | --- |
+| Detection, unknown supply or unconfigured host | 0 | 0 | USB100 |
+| Configured, active USB data host (including CDP) | 1 | 0 | USB500 |
+| BC1.2 dedicated charging port | 0 | 1 | ILIM, typically 1.36 A |
+
+The USB peripheral runs primary and secondary detection with TinyUSB detached.
+The timing follows the STM32WB HAL sequence (350 ms settling, 50 ms primary,
+50 ms gap, 50 ms secondary). A proprietary signature, no primary response,
+negative secondary result or 1 s timeout returns control to the USB data
+stack at USB100. A host configuration allows USB500. Loss of PGOOD clears
+the result. This does not read USB-C CC pins or negotiate USB PD. Use a
+data-capable cable so the signature reaches the controller.
+
+Unconfigured USB power limits LED brightness, OLED initialization waits
+250 ms, and startup pulses wait for configuration or a 1.5 s fallback.
+The input limit covers the system and charger together. The cyan Function
+LED indicates EN2 high and EN1 low during charging. Neither that indicator
+nor the battery percentage measures current. With RISET = 1130 ohms, the
+typical fast-charge target is 788 mA. To measure it, use the voltage across
+RISET and equation 3 in the [TI datasheet](https://www.ti.com/lit/ds/symlink/bq24075.pdf#page=25).
+Charge current in mA is approximately 400 times VISET in mV divided by 1130.
 
 Every motor intensity is scaled as `floor(requested_percent * cap / 100)`.
 Existing `HAPTIC L|R duration_ms [intensity_percent]` syntax is unchanged:
@@ -193,10 +247,15 @@ mass erase destroys settings and private keys.
 
 | Field | Meaning |
 | --- | --- |
+| battery_valid / charging | Battery conversion succeeded / PGOOD, nCE and CHG all low |
+| last_bq / last_supply_ms | Previous USB pin sample and attachment duration, retained in RAM until reset or another detach. See [protocol.md](protocol.md). |
+| motor_enabled | PC6 drive request, independent of the physical jumper |
+| timer_ms / timer_editing | Remaining milliseconds / full-screen editing active |
+| reset_flags | RCC CSR bits 31..25 captured at boot. Bit 27 includes normal power-on and brownout |
 | power_state | 0 active, 1 preparing sleep, 2 logically asleep |
 | idle_ms | Last sampled input inactivity duration; not elapsed wall time across STOP |
 | sleep_count / wake_count | RAM counters since boot |
-| wake_reason | Bitmask: 1 matrix button, 2 IMU motion, 4 USB power |
+| wake_reason | Bitmask: 1 matrix or scroll button, 2 IMU motion, 4 USB power |
 | motion_wake_ready | Last IMU wake-on-motion configuration succeeded |
 | oled_active / oled_errors | Optional display task health / failures since boot |
 | ir_ready / ir_busy | DMA/timer setup ready / packet or repeat sequence active |
@@ -206,7 +265,7 @@ CDC report JSON can now be up to 2047 bytes before LF; allow a receive buffer
 of at least 2048 bytes plus framing headroom. Unknown new JSON keys should be
 ignored. Report cadence and request/reply multiplexing are unchanged. USB BLE
 status HID remains report ID4 with eight bytes; firmware version bytes now say
-1,5,0. Its descriptor and HID revision 0400 remain unchanged to preserve host
+1,6,0. Its descriptor and HID revision 0400 remain unchanged to preserve host
 caches. Gamepad/mouse/keyboard layouts and BLE identities are unchanged when
 profile name/layout are unchanged.
 

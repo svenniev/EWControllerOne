@@ -28,6 +28,13 @@ int main(void) {
     ew_mode_latch(EW_BUTTON_B,false);
     ew_state.paw_valid=true; ew_state.scroll_valid=true;
     ew_usb_task(); assert(sent==1 && last_id==1 && last_size==EW_GAMEPAD_SIZE);
+    ew_state.buttons=EW_BUTTON_FUNCTION|EW_BUTTON_UP;
+    ew_timer_update(&ew_state.timer,ew_state.buttons,false,1);
+    now=2; ew_usb_task();
+    uint8_t chord[EW_GAMEPAD_SIZE];
+    assert(tud_hid_get_report_cb(0,1,HID_REPORT_TYPE_INPUT,chord,sizeof(chord))==sizeof(chord));
+    assert(!memcmp(chord,last,4)); /* Neither D-pad nor Function leaks into HID. */
+    ew_state.buttons=0; ew_timer_update(&ew_state.timer,0,false,3);
     now=5; ew_state.x_total=13; accept=false; ew_usb_task(); assert(sent==1);
     accept=true; ew_usb_task(); assert(sent==2 && last_id==2 && last[3]==243 && last[4]==255);
     now=10; ew_usb_task(); assert(sent==3 && last_id==1);
@@ -49,7 +56,7 @@ int main(void) {
     assert((buffer[10]|buffer[11]<<8)==1984);
     assert(tud_hid_get_report_cb(0,2,HID_REPORT_TYPE_INPUT,buffer,32)==0);
     unsigned before=sent; ew_mode_latch(0,false); now=50; ew_usb_task(); assert(sent==before+1 && last_id==4 && last_size==8);
-    assert(last[0]==1 && last[1]==5 && last[4]==3); before=sent;
+    assert(last[0]==1 && last[1]==6 && last[2]==0 && last[4]==3); before=sent;
     ew_mode_latch(EW_BUTTON_Y,false); ew_usb_task(); assert(sent==before);
     /* A keyboard-only profile enumerates/schedules report 3 without gamepad
      * or mouse reports. A stalled release must be retried after readiness. */
@@ -60,6 +67,13 @@ int main(void) {
     now=105; ew_state.buttons=EW_BUTTON_A; ew_usb_task(); assert(last_id==3 && last[0]==2 && last[2]==0x13);
     now=300; accept=false; before=sent; ew_usb_task(); assert(sent==before);
     accept=true; ew_usb_task(); assert(last[0]==0 && last[2]==0);
+    p[EP_JOY_KEYS]=EW_JOY_THRESHOLD_WASD;
+    ew_state.adc_valid=true; ew_state.buttons=0;
+    ew_state.adc[0]=4095; ew_state.adc[1]=0;
+    now=305; ew_usb_task();
+    assert(last_id==3 && !last[0] && last[2]==0x07 && last[3]==0x1A && !last[4]);
+    ew_state.adc[0]=ew_state.adc[1]=2048;
+    now=310; ew_usb_task(); assert(last_id==3 && !last[2]);
     puts("USB HID scheduling, retry, reconnect, selectors and report requests passed");
     return 0;
 }

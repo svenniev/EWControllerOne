@@ -775,8 +775,16 @@ static void MX_GPIO_Init(void)
   GPIO_InitStruct.Pull = GPIO_NOPULL;
   HAL_GPIO_Init(GPIOH, &GPIO_InitStruct);
 
-  /*Configure GPIO pins : PC0 PC6 PC10 PC11 */
-  GPIO_InitStruct.Pin = GPIO_PIN_0|GPIO_PIN_6|GPIO_PIN_10|GPIO_PIN_11;
+  /*Configure GPIO pin : HAPTIC_nSLEEP_Pin */
+  HAL_GPIO_WritePin(HAPTIC_nSLEEP_GPIO_Port, HAPTIC_nSLEEP_Pin, GPIO_PIN_RESET);
+  GPIO_InitStruct.Pin = HAPTIC_nSLEEP_Pin;
+  GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
+  GPIO_InitStruct.Pull = GPIO_NOPULL;
+  GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
+  HAL_GPIO_Init(HAPTIC_nSLEEP_GPIO_Port, &GPIO_InitStruct);
+
+  /*Configure GPIO pins : PC0 PC10 PC11 */
+  GPIO_InitStruct.Pin = GPIO_PIN_0|GPIO_PIN_10|GPIO_PIN_11;
   GPIO_InitStruct.Mode = GPIO_MODE_ANALOG;
   GPIO_InitStruct.Pull = GPIO_NOPULL;
   HAL_GPIO_Init(GPIOC, &GPIO_InitStruct);

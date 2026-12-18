@@ -6,6 +6,8 @@ typedef enum {
     EW_MODE_USB_GAMEPAD, EW_MODE_DIAGNOSTIC
 } ew_mode_t;
 #define EW_BUTTON_FUNCTION (1u<<10)
+#define EW_BUTTON_UP (1u<<0)
+#define EW_BUTTON_DOWN (1u<<8)
 #define EW_BUTTON_A (1u<<1)
 #define EW_BUTTON_B (1u<<5)
 #define EW_BUTTON_X (1u<<9)

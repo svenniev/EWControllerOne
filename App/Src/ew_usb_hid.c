@@ -9,8 +9,8 @@ static bool connected;
 static uint8_t next_id=1;
 static uint32_t report_at, status_at;
 static void status_report(uint8_t out[8]) {
-    out[0]=1; out[1]=5; out[2]=0; out[3]=(uint8_t)ew_profile_slot;
-    out[4]=ew_mode_devices(); out[5]=ew_battery_percent(ew_state.battery_mv);
+    out[0]=EW_FW_MAJOR; out[1]=EW_FW_MINOR; out[2]=EW_FW_PATCH; out[3]=(uint8_t)ew_profile_slot;
+    out[4]=ew_mode_devices(); out[5]=ew_state.battery_percent;
     out[6]=ew_state.fault_n; out[7]=ew_state.ble_state;
 }
 uint16_t tud_hid_get_report_cb(uint8_t instance, uint8_t id, hid_report_type_t type,
@@ -44,7 +44,7 @@ void ew_usb_task(void) {
         connected=false; ew_profile_hid_reset(&runtime); return;
     }
     if (!connected) { ew_profile_hid_reset(&runtime); connected=true; next_id=1; }
-    ew_state_t state=ew_state; state.buttons=ew_mode_buttons(state.buttons);
+    ew_state_t state=ew_state; state.buttons=ew_mode_buttons(state.buttons & ~state.timer.consumed);
     uint32_t now=HAL_GetTick(); ew_profile_hid_update(&runtime,&state,now);
     if (!ew_due(now,report_at) || !tud_hid_ready()) return;
     uint8_t report[EW_HID_MAX_SIZE]; unsigned length=0;

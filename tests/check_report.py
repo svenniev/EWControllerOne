@@ -13,6 +13,7 @@ assert report['accel'][0] == -32768 and report['gyro'][2] == 32767
 assert report['paw_total'][0] == 4294967295
 assert report['strain_scale_un'] == -2147483648
 assert report['strain_mn'] == 2147483647
+assert len(report['last_bq']) == 5 and report['last_supply_ms'] == 0
 assert len(report['bq']) == 5 and len(report['analog']) == 4
 print(f'Valid report JSON, {len(raw)} bytes')
 

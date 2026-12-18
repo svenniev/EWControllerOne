@@ -106,6 +106,83 @@ static void key_migration(void) {
     ew_settings_load(&no_rng); ew_settings_begin();
     assert(!ew_ble_keys_ready && !ew_settings_save(&no_rng,payload_crc));
 }
+static void joystick_keyboard(void) {
+    ew_settings_load(NULL);
+    for (unsigned slot=0;slot<EW_PROFILE_COUNT;++slot) {
+        unsigned offset=34+160*slot, bad=0;
+        assert(ew_settings_live.word[offset]==0);
+        for (unsigned value=0;value<=4;++value) {
+            ew_settings_live.word[offset]=value;
+            assert(ew_settings_validate(&ew_settings_live,NULL));
+        }
+        ew_settings_live.word[offset]=5;
+        assert(!ew_settings_validate(&ew_settings_live,&bad) && bad==offset);
+        ew_settings_live.word[offset]=0;
+    }
+    ew_mode_latch(0,false);
+    uint32_t *p=profile();
+    p[EP_DEVICES]=EW_DEVICE_KEYBOARD|EW_DEVICE_GAMEPAD;
+    ew_state_t s={0}; s.adc_valid=true;
+    ew_profile_hid_t r;
+    uint8_t report[EW_KEYBOARD_SIZE];
+    /* Physical up, left, down, right on this PCB, without any modifier. */
+    static const uint16_t directions[][3]={
+        {4095,2048,0x1A}, {2048,4095,0x04}, {0,2048,0x16}, {2048,0,0x07}
+    };
+    for (unsigned i=0;i<4;++i) {
+        s.adc[0]=directions[i][0]; s.adc[1]=directions[i][1];
+        for (unsigned mode=3;mode<=4;++mode) {
+            ew_profile_hid_reset(&r); p[EP_JOY_KEYS]=mode;
+            ew_profile_hid_update(&r,&s,0);
+            ew_profile_hid_update(&r,&s,42);
+            assert(ew_profile_hid_report(&r,3,report)==8);
+            assert(!report[0] && report[2]==directions[i][2] && !report[3]);
+            s.adc_valid=false; ew_profile_hid_update(&r,&s,43);
+            assert(ew_profile_hid_report(&r,3,report)==8 && !report[2]);
+            s.adc_valid=true;
+        }
+    }
+    /* Each diagonal exercises both signed axes. Reports sort usages numerically. */
+    static const uint8_t pairs[][2]={{0x07,0x1A},{0x04,0x16}};
+    for (unsigned i=0;i<2;++i) {
+        ew_profile_hid_reset(&r);
+        p[EP_JOY_KEYS]=3; p[EP_JOY_THRESHOLD]=512;
+        s.adc[0]=i ? 1535 : 2559; s.adc[1]=i ? 2559 : 1535;
+        ew_profile_hid_update(&r,&s,0);
+        assert(ew_profile_hid_report(&r,3,report)==8 && !report[2]); /* exactly 512 */
+        s.adc[0]=i ? 1534 : 2560; s.adc[1]=i ? 2560 : 1534;
+        for (unsigned t=1;t<=101;t+=100) {
+            ew_profile_hid_update(&r,&s,t);
+            assert(ew_profile_hid_report(&r,3,report)==8 && !report[0]);
+            assert(report[2]==pairs[i][0] && report[3]==pairs[i][1] && !report[4]);
+            assert(axis(r.gamepad+4)==4095-s.adc[1] && axis(r.gamepad+6)==4095-s.adc[0]);
+        }
+        s.adc[0]=s.adc[1]=2048;
+        ew_profile_hid_update(&r,&s,102);
+        assert(ew_profile_hid_report(&r,3,report)==8 && !report[2]);
+    }
+    /* Full horizontal, half vertical. Verify both layouts at every tick,
+     * including a timestamp wrap during the first tap. */
+    static const uint8_t keys[][2]={{0x4F,0x52},{0x50,0x51},{0x07,0x1A},{0x04,0x16}};
+    for (unsigned i=0;i<4;++i) {
+        ew_profile_hid_reset(&r);
+        p[EP_JOY_KEYS]=i<2 ? 2 : 4;
+        p[EP_JOY_THRESHOLD]=2047; /* interpolation ignores the threshold */
+        s.adc[0]=i%2 ? 1023 : 3071; s.adc[1]=i%2 ? 4095 : 0;
+        for (unsigned t=0;t<=1020;++t) {
+            ew_profile_hid_update(&r,&s,UINT32_MAX-50+t);
+            assert(ew_profile_hid_report(&r,3,report)==8);
+            unsigned sample=t*24/1000;
+            bool tap=sample && t-(sample*1000+23)/24<20;
+            assert(report[2]==(tap ? keys[i][0] : 0));
+            assert(report[3]==(tap && sample%2==0 ? keys[i][1] : 0));
+            assert(!report[0] && !report[4]);
+        }
+    }
+    p[EP_DEVICES]=EW_DEVICE_GAMEPAD; p[EP_JOY_KEYS]=3;
+    ew_profile_hid_update(&r,&s,1000);
+    assert(!ew_profile_hid_report(&r,3,report) && !key_down(&r,0x04));
+}
 static void input(void) {
     ew_settings_load(NULL); ew_mode_latch(0,false); ew_profile_hid_t r; ew_profile_hid_reset(&r);
     ew_state_t s={0}; s.adc_valid=true; s.paw_valid=true; s.strain_ready=true;
@@ -180,4 +257,4 @@ int main(void) {
 #ifdef _MSC_VER
     _set_error_mode(_OUT_TO_STDERR); _set_abort_behavior(0,_WRITE_ABORT_MSG|_CALL_REPORTFAULT);
 #endif
-    storage(); key_migration(); descriptors(); input(); puts("Profiles: torn saves, key migration, validation, descriptors, mappings, pressure, gestures and identity passed"); return 0; }
+    storage(); key_migration(); descriptors(); joystick_keyboard(); input(); puts("Profiles: torn saves, key migration, validation, descriptors, mappings, pressure, gestures and identity passed"); return 0; }

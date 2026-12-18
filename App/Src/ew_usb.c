@@ -5,6 +5,7 @@
 #include "ew_hid.h"
 #include "ew_profile_hid.h"
 #include "tusb.h"
+#include "ew_power.h"
 #include <string.h>
 #include <stdio.h>
 
@@ -24,12 +25,12 @@ static tusb_desc_device_t device = {
     .bNumConfigurations = 1
 };
 static const uint8_t config[] = {
-    TUD_CONFIG_DESCRIPTOR(1, 2, 0, TUD_CONFIG_DESC_LEN + TUD_CDC_DESC_LEN, 0, 100),
+    TUD_CONFIG_DESCRIPTOR(1, 2, 0, TUD_CONFIG_DESC_LEN + TUD_CDC_DESC_LEN, 0, 500),
     TUD_CDC_DESCRIPTOR(0, 4, 0x81, 8, 0x02, 0x82, 64)
 };
 const uint8_t *tud_descriptor_device_cb(void) { return (const uint8_t *)&device; }
 static uint8_t hid_config[]={
-    TUD_CONFIG_DESCRIPTOR(1,1,0,TUD_CONFIG_DESC_LEN+TUD_HID_DESC_LEN,0,100),
+    TUD_CONFIG_DESCRIPTOR(1,1,0,TUD_CONFIG_DESC_LEN+TUD_HID_DESC_LEN,0,500),
     TUD_HID_DESCRIPTOR(0,4,HID_ITF_PROTOCOL_NONE,0,0x81,32,5)
 };
 const uint8_t *tud_descriptor_configuration_cb(uint8_t index) {
@@ -83,4 +84,7 @@ void ew_usb_init(void) {
     HAL_NVIC_SetPriority(USB_HP_IRQn, 2, 0);
     HAL_NVIC_SetPriority(USB_LP_IRQn, 2, 0);
     if (!tud_init(0)) Error_Handler();
+    /* FSDEV enables DPPU in tud_init. Release it immediately so the charger
+     * detector can own D+/D- until battery_task finishes discovery. */
+    tud_disconnect();
 }

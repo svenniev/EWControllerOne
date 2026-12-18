@@ -36,7 +36,7 @@ void ew_imu_task(ew_imu_t *imu, ew_state_t *s, uint32_t now, ew_read_fn read, ew
         if (!read(addr, 0x09, data, sizeof(data))) goto failed;
         s->temperature = be16(data);
         for (unsigned i=0; i<3; ++i) { s->accel[i] = be16(data+2+2*i); s->gyro[i] = be16(data+8+2*i); }
-        s->imu_valid = true; imu->sampled = now;
+        s->imu_valid = true; s->imu_sample_ms = imu->sampled = now;
     }
     return;
 failed:

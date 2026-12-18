@@ -91,6 +91,16 @@ class RegenerationTests(unittest.TestCase):
         self.assertIn('Dma.TIM16_CH1.3.Instance=DMA1_Channel3', ioc)
         self.assertIn('TIM17.Prescaler=63', ioc)
 
+    def test_motor_gate_is_low_before_output_and_not_analog(self):
+        main = (ROOT / 'Core/Src/main.c').read_text()
+        ioc = (ROOT / 'CubeMX.ioc').read_text()
+        self.assertIn('PC6.Signal=GPIO_Output', ioc)
+        self.assertIn('PC6.GPIO_Label=HAPTIC_nSLEEP', ioc)
+        self.assertIn('PC6.PinState=GPIO_PIN_RESET', ioc)
+        self.assertLess(main.index('HAPTIC_nSLEEP_Pin, GPIO_PIN_RESET'),
+                        main.index('HAL_GPIO_Init(HAPTIC_nSLEEP_GPIO_Port'))
+        self.assertNotIn('PC0 PC6 PC10 PC11', main)
+
     def test_timer_polarity_and_ioc(self):
         main = (ROOT / 'Core/Src/main.c').read_text()
         timer = main[main.index('static void MX_TIM1_Init(void)\n{'):main.index('static void MX_TIM2_Init(void)\n{')]

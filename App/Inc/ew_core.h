@@ -16,11 +16,20 @@ bool ew_matrix_ghost(uint16_t raw);
 uint16_t ew_battery_mv(uint16_t raw, uint16_t vdda_mv);
 uint8_t ew_battery_percent(uint16_t mv);
 
+typedef struct {
+    uint32_t remaining_ms, total_ms, last, repeat_at;
+    uint16_t consumed, direction;
+    bool editing;
+} ew_timer_t;
+bool ew_timer_update(ew_timer_t *timer, uint16_t buttons, bool ghost, uint32_t now);
+
 #define EW_LED_WORDS (1 + 8*24 + 256)
 void ew_led_profile(uint32_t words[EW_LED_WORDS], const uint32_t rgb[8]);
 void ew_led_colors(uint32_t words[EW_LED_WORDS]);
 
-typedef struct { uint32_t until[2], startup_at; uint8_t duty[2], startup; } ew_motors_t;
+typedef struct { uint32_t until[2], startup_at; uint8_t duty[2], startup, pulses; } ew_motors_t;
+void ew_motor_feedback(ew_motors_t *m, uint32_t now, bool alarm);
+bool ew_motor_feedback_tick(ew_motors_t *m, uint32_t now, bool fault);
 bool ew_motor_run(ew_motors_t *m, unsigned side, uint32_t duration, uint32_t now, bool connected, bool fault);
 bool ew_motor_run_duty(ew_motors_t *m, unsigned side, uint32_t duration, unsigned duty, uint32_t now, bool connected, bool fault);
 void ew_motor_stop(ew_motors_t *m);

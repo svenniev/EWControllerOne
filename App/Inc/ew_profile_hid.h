@@ -17,7 +17,7 @@ typedef struct {
     uint32_t velocity_at, key_phase, at, sample_at, gesture_at, gesture_last, gesture_until;
     uint8_t gesture_candidate;
     int32_t key_accumulator[2];
-    uint8_t arrows;
+    uint8_t joy_taps; /* left, right, up, down */
     uint8_t gamepad[EW_GAMEPAD_SIZE], keyboard[EW_KEY_BITMAP_SIZE], mouse_buttons;
 } ew_profile_hid_t;
 void ew_profile_hid_reset(ew_profile_hid_t *r);

@@ -110,6 +110,8 @@ void Error_Handler(void);
 #define TIM1_2N___HAPTIC_PWM_L_GPIO_Port GPIOB
 #define ANALOG_EN_Pin GPIO_PIN_15
 #define ANALOG_EN_GPIO_Port GPIOB
+#define HAPTIC_nSLEEP_Pin GPIO_PIN_6
+#define HAPTIC_nSLEEP_GPIO_Port GPIOC
 #define HAPTIC_FAULT_Pin GPIO_PIN_12
 #define HAPTIC_FAULT_GPIO_Port GPIOC
 #define IR_TX_Pin GPIO_PIN_0

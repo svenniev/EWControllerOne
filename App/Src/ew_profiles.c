@@ -87,7 +87,7 @@ bool ew_settings_validate(const ew_settings_t *s, unsigned *bad) {
     REQUIRE(s->word[19]<=100000000u || s->word[19]>=UINT32_MAX-99999999u,19);
     REQUIRE(!(s->word[20]&2) || s->word[19]!=0,19);
     for (unsigned i=21;i<EW_CAL_WORDS;++i) REQUIRE(s->word[i]==0,i);
-    static const uint32_t maximum[]={2,7,2,2047,3,16000,256,5000,7,4095,4094,1000,1000,3,17,100,240,1000,5000,2000};
+    static const uint32_t maximum[]={2,7,EW_JOY_INTERPOLATED_WASD,2047,3,16000,256,5000,7,4095,4094,1000,1000,3,17,100,240,1000,5000,2000};
     for (unsigned slot=0;slot<5;++slot) {
         unsigned base=EW_CAL_WORDS+slot*EW_PROFILE_WORDS; const uint32_t *p=s->word+base;
         for (unsigned i=0;i<20;++i) REQUIRE(p[i]<=maximum[i],base+i);

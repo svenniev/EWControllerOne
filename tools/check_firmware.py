@@ -66,6 +66,7 @@ for name,expected in [('ew_hid_report_map',{1:144,2:48}),('ew_hid_gamepad_map',{
     assert depth==0 and bits==expected, (name,bits)
 usb=data('hid_config')
 assert len(usb)==34 and usb[:5]==bytes([9,2,34,0,1])
+assert usb[8]==250 and data('config')[8]==250, 'Both USB configurations must request 500 mA'
 assert usb[9:12]==bytes([9,4,0]) and usb[14]==3
 assert usb[18:20]==bytes([9,0x21]) and usb[24]==0x22
 assert usb[27:34]==bytes([7,5,0x81,3,32,0,5])

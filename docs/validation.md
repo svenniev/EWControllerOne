@@ -656,3 +656,140 @@ returning the board from DFU. The device was last observed in DFU, not running
 the application; do not infer those hardware results from flash verification.
 Desktop handoff: docs/specs/DesktopAppDisplayAndBattery.md (ignored spec folder),
 with tracked reference docs/power.md. git diff --check passes.
+
+## 1.5.5 charging, display and countdown (2026-12-13)
+
+Debug (139920 bytes) and Release (75970 bytes) passed image checks, including
+the two USB power descriptors. Release SHA-256
+`b1a0f5462b2ee5cad620f6d140e3d49c5e7d43a25132487037047c01e7c5b052`.
+Ten Python checks and ten CTest suites passed. Tests include charge-only
+attach, suspend/resume, stale mount, threshold colors, battery window rollover,
+countdown repeat, cancellation and tick wrap, HID consumption, both portrait
+widths, blink and arc changes, and wake/alarm pulse timing and cancellation.
+MSBuild reported missing pwsh.exe on a post-build helper. It continued and
+all test executables ran.
+
+Programmed CPU1 sectors 0..18 on USB1 serial 208D307C3831, read-back verified.
+Compared 3992 bytes at each settings bank before and after the update. Both
+records match. The newer record has generation 5, CRC 521754900 and a 128x32
+SSD1306 configuration at 0x3C. No SAVE, key reads or CPU2 update. Local evidence
+in build/155-208D307C3831-flash.log, build/155-{pre,post}-{0,1}.bin and
+build/155-hid.json. Normal USB-only boot was stable with the battery removed,
+and the user confirmed upright display orientation. Five consecutive status
+packets were 04 01 05 05 00 03 00 01 03 (1.5.5, default slot, BLE connected,
+fault inactive). Zero battery level without a cell is not a calibration test.
+A follow-up capture (build/155-hid-followup.json) returned five identical
+reports with battery level 25%, fault inactive and BLE connected. USB status
+does not measure battery current or expose the CHG pin. The user confirmed
+the charging indicators after a battery-powered BLE start and USB insertion,
+and the 15-second Function+Up timer with its five-pulse alarm.
+
+The 1.5.0 code left EN1 and EN2 low even after enumeration, sharing USB100
+between system and charging. It also enabled the OLED before USB initialization
+and raised gauge brightness above the default profile. These are plausible
+contributors to brownout. No rail waveform was captured and the previous fault
+was not reproduced under instrumentation. Firmware now captures RCC reset flags
+before ST startup and clears them after ST uses them. BOR includes cold start.
+See [bringup.md](bringup.md) for physical checks. PC6 was confirmed free.
+The existing nSLEEP HIGH jumper still bypasses GPIO control on this board.
+
+## 1.5.6 battery inactivity fix (2026-12-13)
+
+An earlier 45 s capture (build/detailing-final-soak.ndjson, 901 reports) had
+no pressed matrix buttons and peak absolute gyro 122 counts. Wheel position
+varied from 13765 to 14021. Replaying the old 64-count reference update on
+those samples alone yields 199 resets, with at most 2.1 s between them. This
+demonstrates a plausible failure mechanism, not a trace of the reported failure.
+
+The 90 s host regression exercises wheel jitter, continuously changing optical
+totals and pressure, held stick deflection, accelerometer changes, gyro spikes
+and 32-bit tick rollover. Separate cases cover each gyro axis, duplicate and
+invalid samples, held buttons, USB power, disabled sleep, IR, countdown and
+alarm gaps. Ten Python checks and ten CTest suites passed. Debug 139668 bytes
+and Release 75770 bytes passed linked image checks. Release SHA-256
+`9e0f4d3fab85a565e1433e1e1ebf9a5531bae8e408eb36d5b33aadc6c01e097a`.
+
+USB1 serial 208D307C3831, sectors 0..18 only, read-back verified. Both public
+3992-byte records matched before and after flashing, generations 5 and 4,
+timeout 90 seconds. No settings writes or radio firmware changes.
+Local evidence in build/156-208D307C3831-flash.log and build/156-*.bin.
+
+The user confirmed normal battery sleep and wake on prototype #1. Windows
+observed the paired controller disconnect and reconnect seven seconds later
+(build/156-ble-monitor.log). Monitoring began after startup, so the trace
+confirms the transition but does not independently measure the full timeout.
+
+## 1.5.7 dedicated charger detection (2026-12-13, prototype #2)
+
+Ten Python checks and ten host suites passed. Charger coverage includes all
+primary, proprietary and secondary flag combinations, millisecond deadlines
+across tick wrap, timeout, detach, late host connection, suspend and resume.
+The optional pwsh.exe post-build helper was unavailable. CTest ran all suites.
+Debug (140568 bytes) and Release (76278 bytes) passed linked image checks.
+Release SHA-256
+`813ce4810f4fcfe2f94fb88f46a81d3751aea78f82358a11f9d87f09cf2fa35e`.
+
+USB1 serial 208F30793831, CPU1 sectors 0..18 only. CubeProgrammer verified
+the download. Both public 3992-byte records matched before and after flashing.
+No CPU2 or settings writes. COM5 confirmed 1.5.7 with schema 2, generation 5,
+CRC 1567862383, keys ready and persisted. The saved OLED option is disabled.
+With battery attached and PC configured, bq = [1,0,0,0,0], USB500 selected
+and CHG asserted. IMU, PAW, scroll and LED DMA reported valid. Evidence in
+build/157-208F30793831-flash.log, build/157-{pre,post}-*.bin, build/157-baseline.json.
+
+On battery in Function recovery the user moved USB to the original wall
+charger and observed a cyan Function LED. After reconnecting to COM5 without
+a reset, the last supply duration was 37694 ms. All 100 reports in
+build/157-wall.json showed last_bq = [0,1,0,0,0] and live bq = [1,0,0,0,0].
+This confirms ILIM and active CHG on the wall charger immediately before
+removal, then USB500 and active CHG back on the PC. Battery estimate 3988 mV,
+83 percent. Actual battery current, thermal throttling and time to full were
+not measured.
+
+After normal reset Windows received five consecutive status HID reports
+`04 01 05 07 00 03 54 01 03` (build/157-hid.json). Firmware 1.5.7, slot 0,
+gamepad and mouse, 84 percent estimated, motor fault inactive, BLE connected.
+
+## 1.5.7 deployment on prototype #1 (2026-12-13)
+
+USB1 serial 208D307C3831 received the same 76278-byte Release image as
+prototype #2. The SHA-256 matched and both linked image checks passed.
+CubeProgrammer verified CPU1 sectors 0..18. Both 3992-byte public records
+matched their backups (generations 5 and 4). No settings or CPU2 writes.
+USB HID reported 1.5.7 after the direct DFU jump, but BLE timed out at
+state 5. Evidence in build/157-208D307C3831-flash.log, build/157-p1-*.bin
+and build/157-p1-hid*.json.
+
+After a normal hardware reset five status reports showed 04 01 05 07 00 03
+00 01 03 (build/157-p1-hid-reset.json), confirming BLE connected on the
+default gamepad and mouse slot. The battery estimate was 0%. Cell presence
+and charging current were not verified.
+
+## 1.6.0 joystick keyboard modes (2026-12-14)
+
+Debug (140336 bytes) and Release (76322 bytes) passed linked image checks.
+Release SHA-256
+`e511b99ea419d10c5d7387877ad0632a51106ec709e52b1cf9c3e718aa3d7900`.
+All ten Python checks and ten host suites passed. MSBuild reported a missing
+pwsh.exe helper during the first build. All test executables ran.
+
+The shared USB/BLE report tests cover the four WASD directions, diagonals,
+release, invalid ADC, strict thresholds, concurrent gamepad axes and disabled
+Keyboard. Simulated 1 ms ticks verify full and half deflections on independent
+axes with 20 ms taps and timestamp wrap for both layouts. The USB scheduler
+test checks W+D and release in a keyboard-only slot. CDC tests check the
+1.6.0 response, B-slot read-back [7,4,512], invalid mode 5 at word 354,
+explicit SAVE and reload of both new values using simulated flash. These
+tests do not establish timing or delivery on physical USB or BLE hosts.
+
+### Prototype #2 deployment (2026-12-14)
+
+USB1 serial 208F30793831 received the 1.6.0 Release image above after
+SHA-256 and linked image verification. CubeProgrammer verified CPU1 sectors
+0..18. Both 3992-byte public settings records matched their backups
+(generations 5 and 4). No settings or radio firmware writes. Evidence in
+build/160-208F30793831-flash.log and build/160-p2-{pre,post}-*.bin.
+
+After normal reset, five USB status reports returned 04 01 06 00 00 03 00 01 03
+(build/160-p2-hid.json). Firmware 1.6.0 was running with BLE connected in
+slot 0, gamepad and mouse enabled. No WASD mapping was activated or tested.
